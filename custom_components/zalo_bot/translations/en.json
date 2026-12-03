@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Zalo Bot",
-        "description": "To create a bot:\n\n1. Open https://bot.zaloplatforms.com and sign in with your Zalo account.\n2. Create a new bot and copy its Bot Token.\n\n**Broadcast** only sends messages. **Polling** also receives messages and needs no public URL. **Webhooks** receive messages instantly but need a public HTTPS URL (you will set it in the next step).",
+        "description": "To create a bot:\n\n1. Open {bot_platform_url} and sign in with your Zalo account.\n2. Create a new bot and copy its Bot Token.\n\n**Broadcast** only sends messages. **Polling** also receives messages and needs no public URL. **Webhooks** receive messages instantly but need a public HTTPS URL (you will set it in the next step).",
         "data": {
           "platform": "Platform",
           "bot_token": "Bot Token"

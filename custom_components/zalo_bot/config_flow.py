@@ -157,6 +157,7 @@ class ZaloBotConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=_platform_schema(platform, with_token=True),
             errors=errors,
+            description_placeholders={"bot_platform_url": "https://bot.zaloplatforms.com"},
         )
 
     async def async_step_webhooks(

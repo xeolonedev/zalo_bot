@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Zalo Bot",
-        "description": "Để tạo bot:\n\n1. Mở https://bot.zaloplatforms.com và đăng nhập bằng tài khoản Zalo.\n2. Tạo bot mới và sao chép Bot Token.\n\n**Broadcast** chỉ gửi tin. **Polling** nhận được tin và không cần URL công khai. **Webhooks** nhận tin tức thì nhưng cần URL HTTPS công khai (bạn sẽ nhập ở bước sau).",
+        "description": "Để tạo bot:\n\n1. Mở {bot_platform_url} và đăng nhập bằng tài khoản Zalo.\n2. Tạo bot mới và sao chép Bot Token.\n\n**Broadcast** chỉ gửi tin. **Polling** nhận được tin và không cần URL công khai. **Webhooks** nhận tin tức thì nhưng cần URL HTTPS công khai (bạn sẽ nhập ở bước sau).",
         "data": {
           "platform": "Nền tảng",
           "bot_token": "Bot Token"

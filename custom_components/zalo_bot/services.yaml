@@ -3,8 +3,6 @@ send_message:
     entity:
       integration: zalo_bot
       domain: notify
-    device:
-      integration: zalo_bot
   fields:
     message:
       required: true
@@ -37,8 +35,6 @@ send_photo:
     entity:
       integration: zalo_bot
       domain: notify
-    device:
-      integration: zalo_bot
   fields:
     photo:
       required: true
