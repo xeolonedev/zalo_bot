@@ -1,0 +1,166 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Zalo Bot",
+        "description": "Để tạo bot:\n\n1. Mở https://bot.zaloplatforms.com và đăng nhập bằng tài khoản Zalo.\n2. Tạo bot mới và sao chép Bot Token.\n\n**Broadcast** chỉ gửi tin. **Polling** nhận được tin và không cần URL công khai. **Webhooks** nhận tin tức thì nhưng cần URL HTTPS công khai (bạn sẽ nhập ở bước sau).",
+        "data": {
+          "platform": "Nền tảng",
+          "bot_token": "Bot Token"
+        }
+      },
+      "webhooks": {
+        "title": "Webhooks",
+        "description": "Zalo sẽ gọi vào Home Assistant tại địa chỉ này, nên phải là HTTPS công khai. Zalo gửi khoá bí mật trong header X-Bot-Api-Secret-Token, nhờ đó chỉ Zalo mới gửi được vào webhook. Khoá ngẫu nhiên đã được điền sẵn, bạn có thể giữ nguyên hoặc đổi (8-256 ký tự: chữ, số, _ và -).",
+        "data": {
+          "webhook_base_url": "URL gốc của webhook",
+          "webhook_secret": "Khoá bí mật webhook"
+        },
+        "data_description": {
+          "webhook_base_url": "Địa chỉ HTTPS công khai của Home Assistant, không kèm /api/webhook/... (điền sẵn từ External URL hoặc Nabu Casa).",
+          "webhook_secret": "Dùng để xác thực các request đến từ Zalo."
+        }
+      },
+      "reconfigure": {
+        "title": "Cấu hình lại Zalo Bot",
+        "description": "Đổi cách bot làm việc. Nếu không bật được Webhooks, bot tự chuyển về Polling (xem log).",
+        "data": {
+          "platform": "Nền tảng"
+        }
+      },
+      "reconfigure_webhooks": {
+        "title": "Cấu hình lại Webhooks",
+        "description": "Zalo sẽ gọi vào Home Assistant tại địa chỉ này, nên phải là HTTPS công khai. Zalo gửi khoá bí mật trong header X-Bot-Api-Secret-Token, nhờ đó chỉ Zalo mới gửi được vào webhook. Khoá ngẫu nhiên đã được điền sẵn, bạn có thể giữ nguyên hoặc đổi (8-256 ký tự: chữ, số, _ và -).",
+        "data": {
+          "webhook_base_url": "URL gốc của webhook",
+          "webhook_secret": "Khoá bí mật webhook"
+        },
+        "data_description": {
+          "webhook_base_url": "Địa chỉ HTTPS công khai của Home Assistant, không kèm /api/webhook/... (điền sẵn từ External URL hoặc Nabu Casa).",
+          "webhook_secret": "Dùng để xác thực các request đến từ Zalo."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Nhập lại Bot Token",
+        "data": {
+          "bot_token": "Bot Token"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Bot Token không hợp lệ",
+      "cannot_connect": "Không kết nối được tới Zalo",
+      "invalid_url": "URL phải bắt đầu bằng https://",
+      "unknown": "Lỗi không xác định",
+      "invalid_secret": "Khoá phải dài 8-256 ký tự: chữ, số, _ hoặc -"
+    },
+    "abort": {
+      "already_configured": "Bot này đã được thêm",
+      "reauth_successful": "Đã cập nhật Bot Token",
+      "reconfigure_successful": "Đã cập nhật cấu hình"
+    }
+  },
+  "config_subentries": {
+    "allowed_chat": {
+      "step": {
+        "user": {
+          "title": "Chat ID được phép",
+          "description": "Chỉ các chat được thêm ở đây mới gửi được tin tới Home Assistant, và mỗi chat có một entity notify riêng. Nếu một chat chưa được phép nhắn cho bot, sẽ có thông báo hiện Chat ID của chat đó.",
+          "data": {
+            "chat_id": "Chat ID",
+            "name": "Tên (tuỳ chọn)"
+          }
+        }
+      },
+      "error": {
+        "invalid_chat_id": "Hãy nhập Chat ID"
+      },
+      "abort": {
+        "already_configured": "Chat ID này đã được thêm"
+      },
+      "initiate_flow": {
+        "user": "Thêm chat ID được phép"
+      },
+      "entry_type": "Chat ID được phép"
+    }
+  },
+  "selector": {
+    "platform": {
+      "options": {
+        "broadcast": "Broadcast",
+        "polling": "Polling",
+        "webhooks": "Webhooks"
+      }
+    },
+    "parse_mode": {
+      "options": {
+        "markdown": "Markdown",
+        "html": "HTML"
+      }
+    }
+  },
+  "entity": {
+    "event": {
+      "update": {
+        "name": "Update event",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "message_text_received": "Đã nhận tin nhắn văn bản",
+              "message_image_received": "Đã nhận tin nhắn ảnh",
+              "message_sticker_received": "Đã nhận sticker",
+              "message_voice_received": "Đã nhận tin nhắn thoại",
+              "message_unsupported_received": "Đã nhận tin nhắn chưa hỗ trợ"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "send_message": {
+      "name": "Gửi tin nhắn",
+      "description": "Gửi tin nhắn văn bản qua Zalo bot.",
+      "fields": {
+        "message": {
+          "name": "Nội dung",
+          "description": "Nội dung tin nhắn (trên 2000 ký tự sẽ tự tách)."
+        },
+        "parse_mode": {
+          "name": "Định dạng tin nhắn",
+          "description": "Bỏ trống để gửi văn bản thường. Markdown hỗ trợ đậm, nghiêng, gạch ngang. HTML hỗ trợ các thẻ b, i, s. Tin dài hơn 2000 ký tự sẽ được tách ở cuối dòng, nên tránh để một đoạn định dạng trải qua nhiều dòng."
+        },
+        "chat_id": {
+          "name": "Chat ID (nhập tay)",
+          "description": "Chỉ cần khi chat không có trong danh sách, ví dụ lấy từ trigger.event.data.chat_id. Được cộng thêm vào các chat đã chọn ở mục tiêu phía trên."
+        },
+        "config_entry_id": {
+          "name": "Bot",
+          "description": "Chọn bot cần dùng. Bỏ trống để dùng bot đầu tiên."
+        }
+      }
+    },
+    "send_photo": {
+      "name": "Gửi ảnh",
+      "description": "Gửi ảnh từ URL công khai.",
+      "fields": {
+        "photo": {
+          "name": "URL ảnh",
+          "description": "URL truy cập được từ internet."
+        },
+        "caption": {
+          "name": "Chú thích",
+          "description": "Chú thích cho ảnh."
+        },
+        "chat_id": {
+          "name": "Chat ID (nhập tay)",
+          "description": "Chỉ cần khi chat không có trong danh sách, ví dụ lấy từ trigger.event.data.chat_id. Được cộng thêm vào các chat đã chọn ở mục tiêu phía trên."
+        },
+        "config_entry_id": {
+          "name": "Bot",
+          "description": "Chọn bot cần dùng. Bỏ trống để dùng bot đầu tiên."
+        }
+      }
+    }
+  }
+}

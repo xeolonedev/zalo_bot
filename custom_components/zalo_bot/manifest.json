@@ -1,0 +1,14 @@
+{
+  "domain": "zalo_bot",
+  "name": "Zalo Bot",
+  "after_dependencies": ["cloud"],
+  "codeowners": ["@xeolonedev"],
+  "config_flow": true,
+  "dependencies": ["webhook"],
+  "documentation": "https://github.com/xeolonedev/zalo_bot",
+  "integration_type": "service",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/xeolonedev/zalo_bot/issues",
+  "requirements": [],
+  "version": "0.4.0"
+}

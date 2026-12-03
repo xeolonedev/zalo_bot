@@ -1,0 +1,61 @@
+send_message:
+  target:
+    entity:
+      integration: zalo_bot
+      domain: notify
+    device:
+      integration: zalo_bot
+  fields:
+    message:
+      required: true
+      example: "Cửa chính đang mở!"
+      selector:
+        text:
+          multiline: true
+    parse_mode:
+      required: false
+      selector:
+        select:
+          options:
+            - markdown
+            - html
+          translation_key: parse_mode
+    chat_id:
+      required: false
+      example: "{{ trigger.event.data.chat_id }}"
+      selector:
+        text:
+          multiple: true
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: zalo_bot
+
+send_photo:
+  target:
+    entity:
+      integration: zalo_bot
+      domain: notify
+    device:
+      integration: zalo_bot
+  fields:
+    photo:
+      required: true
+      example: "https://example.com/camera.jpg"
+      selector:
+        text:
+    caption:
+      required: false
+      selector:
+        text:
+    chat_id:
+      required: false
+      selector:
+        text:
+          multiple: true
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: zalo_bot

@@ -1,0 +1,166 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Zalo Bot",
+        "description": "To create a bot:\n\n1. Open https://bot.zaloplatforms.com and sign in with your Zalo account.\n2. Create a new bot and copy its Bot Token.\n\n**Broadcast** only sends messages. **Polling** also receives messages and needs no public URL. **Webhooks** receive messages instantly but need a public HTTPS URL (you will set it in the next step).",
+        "data": {
+          "platform": "Platform",
+          "bot_token": "Bot Token"
+        }
+      },
+      "webhooks": {
+        "title": "Webhooks",
+        "description": "Zalo will call Home Assistant at this address, so it must be public HTTPS. Zalo sends the secret in the X-Bot-Api-Secret-Token header, so only Zalo can post to the webhook. A random secret is pre-filled; keep it or change it (8-256 characters: letters, digits, _ and -).",
+        "data": {
+          "webhook_base_url": "Webhook base URL",
+          "webhook_secret": "Webhook secret"
+        },
+        "data_description": {
+          "webhook_base_url": "Public HTTPS address of Home Assistant without /api/webhook/... (pre-filled from your External URL or Nabu Casa).",
+          "webhook_secret": "Used to verify requests coming from Zalo."
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Zalo Bot",
+        "description": "Change how the bot works. If Webhooks cannot be enabled, the bot falls back to Polling (see the log).",
+        "data": {
+          "platform": "Platform"
+        }
+      },
+      "reconfigure_webhooks": {
+        "title": "Reconfigure Webhooks",
+        "description": "Zalo will call Home Assistant at this address, so it must be public HTTPS. Zalo sends the secret in the X-Bot-Api-Secret-Token header, so only Zalo can post to the webhook. A random secret is pre-filled; keep it or change it (8-256 characters: letters, digits, _ and -).",
+        "data": {
+          "webhook_base_url": "Webhook base URL",
+          "webhook_secret": "Webhook secret"
+        },
+        "data_description": {
+          "webhook_base_url": "Public HTTPS address of Home Assistant without /api/webhook/... (pre-filled from your External URL or Nabu Casa).",
+          "webhook_secret": "Used to verify requests coming from Zalo."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Enter the Bot Token again",
+        "data": {
+          "bot_token": "Bot Token"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid Bot Token",
+      "cannot_connect": "Cannot connect to Zalo",
+      "invalid_url": "The URL must start with https://",
+      "unknown": "Unexpected error",
+      "invalid_secret": "The secret must be 8-256 characters: letters, digits, _ or -"
+    },
+    "abort": {
+      "already_configured": "This bot is already configured",
+      "reauth_successful": "Bot Token updated",
+      "reconfigure_successful": "Configuration updated"
+    }
+  },
+  "config_subentries": {
+    "allowed_chat": {
+      "step": {
+        "user": {
+          "title": "Allowed chat ID",
+          "description": "Only chats added here can send messages to Home Assistant, and each one gets its own notify entity. If a chat that is not allowed messages the bot, a notification shows its Chat ID.",
+          "data": {
+            "chat_id": "Chat ID",
+            "name": "Name (optional)"
+          }
+        }
+      },
+      "error": {
+        "invalid_chat_id": "Enter a Chat ID"
+      },
+      "abort": {
+        "already_configured": "This Chat ID is already allowed"
+      },
+      "initiate_flow": {
+        "user": "Add allowed chat ID"
+      },
+      "entry_type": "Allowed chat ID"
+    }
+  },
+  "selector": {
+    "platform": {
+      "options": {
+        "broadcast": "Broadcast",
+        "polling": "Polling",
+        "webhooks": "Webhooks"
+      }
+    },
+    "parse_mode": {
+      "options": {
+        "markdown": "Markdown",
+        "html": "HTML"
+      }
+    }
+  },
+  "entity": {
+    "event": {
+      "update": {
+        "name": "Update event",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "message_text_received": "Text message received",
+              "message_image_received": "Image message received",
+              "message_sticker_received": "Sticker message received",
+              "message_voice_received": "Voice message received",
+              "message_unsupported_received": "Unsupported message received"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "send_message": {
+      "name": "Send message",
+      "description": "Sends a text message through the Zalo bot.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "Message text (split automatically above 2000 characters)."
+        },
+        "parse_mode": {
+          "name": "Message format",
+          "description": "Leave empty to send plain text. Markdown supports bold, italic and strikethrough. HTML supports the b, i and s tags. Messages over 2000 characters are split at line ends, so avoid formatting that spans many lines."
+        },
+        "chat_id": {
+          "name": "Chat ID",
+          "description": "Only needed for a chat that is not in the list, for example one taken from trigger.event.data.chat_id. Added to the chats selected in the target above."
+        },
+        "config_entry_id": {
+          "name": "Bot",
+          "description": "Which bot to use. Leave empty for the first bot."
+        }
+      }
+    },
+    "send_photo": {
+      "name": "Send photo",
+      "description": "Sends a photo from a public URL.",
+      "fields": {
+        "photo": {
+          "name": "Photo URL",
+          "description": "A URL reachable from the internet."
+        },
+        "caption": {
+          "name": "Caption",
+          "description": "Photo caption."
+        },
+        "chat_id": {
+          "name": "Chat ID",
+          "description": "Only needed for a chat that is not in the list, for example one taken from trigger.event.data.chat_id. Added to the chats selected in the target above."
+        },
+        "config_entry_id": {
+          "name": "Bot",
+          "description": "Which bot to use. Leave empty for the first bot."
+        }
+      }
+    }
+  }
+}

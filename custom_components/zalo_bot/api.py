@@ -1,0 +1,166 @@
+"""Async client cho Zalo Bot API (https://bot.zaloplatforms.com/docs)."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+
+import aiohttp
+
+from .const import API_BASE_URL, LONG_POLL_TIMEOUT, MAX_MESSAGE_LENGTH
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _split_text(text: str, limit: int) -> list[str]:
+    """Cắt text thành các phần không quá `limit` ký tự, ưu tiên cắt ở cuối dòng.
+
+    Cắt ở cuối dòng để hạn chế làm gãy thẻ định dạng (Markdown/HTML) giữa hai tin.
+    """
+    if len(text) <= limit:
+        return [text]
+    parts: list[str] = []
+    rest = text
+    while len(rest) > limit:
+        cut = rest.rfind("\n", 0, limit)
+        if cut > 0:
+            parts.append(rest[:cut])
+            rest = rest[cut + 1 :]  # bỏ luôn dấu xuống dòng ở chỗ cắt
+        else:  # không có dòng mới hợp lý thì cắt cứng
+            parts.append(rest[:limit])
+            rest = rest[limit:]
+    if rest:
+        parts.append(rest)
+    return parts
+
+
+class ZaloBotError(Exception):
+    """Lỗi chung từ Zalo Bot API."""
+
+    def __init__(self, message: str, code: int | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class ZaloBotAuthError(ZaloBotError):
+    """Token sai hoặc bị thu hồi."""
+
+
+class ZaloBotConnectionError(ZaloBotError):
+    """Không kết nối được tới Zalo."""
+
+
+class ZaloBotTimeoutError(ZaloBotConnectionError):
+    """Hết thời gian chờ (bình thường với long-poll khi không có tin mới)."""
+
+
+class ZaloBotClient:
+    """Client tối giản: getMe, getUpdates, sendMessage, sendPhoto, deleteWebhook."""
+
+    def __init__(self, session: aiohttp.ClientSession, token: str) -> None:
+        self._session = session
+        self._token = token
+
+    def _url(self, method: str) -> str:
+        # Định dạng: https://bot-api.zaloplatforms.com/bot{token}/{method}
+        # Tên method phân biệt hoa thường.
+        return f"{API_BASE_URL}/bot{self._token}/{method}"
+
+    async def _call(
+        self,
+        method: str,
+        payload: dict[str, Any] | None = None,
+        *,
+        timeout: float = 15,
+    ) -> Any:
+        try:
+            async with self._session.post(
+                self._url(method),
+                json=payload or {},
+                timeout=aiohttp.ClientTimeout(total=timeout),
+            ) as resp:
+                try:
+                    data = await resp.json(content_type=None)
+                except (aiohttp.ContentTypeError, ValueError) as err:
+                    raise ZaloBotError(f"Phản hồi không phải JSON (HTTP {resp.status})") from err
+        except asyncio.TimeoutError as err:
+            raise ZaloBotTimeoutError("Hết thời gian chờ Zalo") from err
+        except aiohttp.ClientError as err:
+            raise ZaloBotConnectionError(str(err)) from err
+
+        if not isinstance(data, dict):
+            raise ZaloBotError("Phản hồi không hợp lệ từ Zalo")
+
+        if data.get("ok") is False:
+            code = data.get("error_code")
+            desc = data.get("description", "Lỗi không xác định")
+            if code in (401, 403) or "token" in str(desc).lower():
+                raise ZaloBotAuthError(desc, code)
+            raise ZaloBotError(desc, code)
+
+        return data.get("result", data)
+
+    async def get_me(self) -> dict[str, Any]:
+        """Kiểm tra token, trả về thông tin bot."""
+        return await self._call("getMe")
+
+    async def delete_webhook(self) -> None:
+        """getUpdates và webhook loại trừ nhau, phải xoá webhook trước khi poll."""
+        await self._call("deleteWebhook")
+
+    async def set_webhook(self, url: str, secret_token: str) -> dict[str, Any]:
+        """Đăng ký webhook. url phải là HTTPS công khai, secret 8-256 ký tự.
+
+        Kết quả có thể chứa `verification` (Zalo thử gọi URL ngay khi đăng ký).
+        """
+        return await self._call(
+            "setWebhook", {"url": url, "secret_token": secret_token}, timeout=30
+        )
+
+    async def get_updates(self) -> list[dict[str, Any]]:
+        """Long-poll. Có thể trả 1 object hoặc 1 list tuỳ phiên bản API."""
+        try:
+            result = await self._call(
+                "getUpdates",
+                {"timeout": LONG_POLL_TIMEOUT},
+                timeout=LONG_POLL_TIMEOUT + 10,
+            )
+        except ZaloBotTimeoutError:
+            return []
+        except ZaloBotError as err:
+            # Hết thời gian chờ phía server (408) nghĩa là không có tin mới
+            if err.code == 408:
+                return []
+            raise
+        _LOGGER.debug("getUpdates raw result: %s", result)
+        if not result:
+            return []
+        if isinstance(result, dict):
+            # Một số phản hồi trả thẳng 1 update
+            return [result] if ("message" in result or "event_name" in result) else []
+        return list(result)
+
+    async def send_message(
+        self, chat_id: str, text: str, parse_mode: str | None = None
+    ) -> dict[str, Any]:
+        """Gửi tin nhắn text, tự cắt thành nhiều phần nếu vượt giới hạn.
+
+        parse_mode: "markdown" hoặc "html" (None = văn bản thường).
+        """
+        last: dict[str, Any] = {}
+        for chunk in _split_text(text, MAX_MESSAGE_LENGTH):
+            payload: dict[str, Any] = {"chat_id": chat_id, "text": chunk}
+            if parse_mode:
+                payload["parse_mode"] = parse_mode
+            last = await self._call("sendMessage", payload)
+        return last
+
+    async def send_photo(
+        self, chat_id: str, photo_url: str, caption: str | None = None
+    ) -> dict[str, Any]:
+        """Gửi ảnh từ URL công khai."""
+        payload: dict[str, Any] = {"chat_id": chat_id, "photo": photo_url}
+        if caption:
+            payload["caption"] = caption
+        return await self._call("sendPhoto", payload)
