@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import hmac
 import logging
+import mimetypes
+import os
 import secrets
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -16,7 +18,7 @@ from aiohttp import web
 from homeassistant.components import persistent_notification, webhook
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigSubentry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import Context, HomeAssistant, ServiceCall
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryNotReady,
@@ -35,12 +37,20 @@ from .api import (
     ZaloBotError,
 )
 from .const import (
+    ATTR_ACTION,
+    ATTR_CAMERA_ENTITY_ID,
     ATTR_CAPTION,
     ATTR_CHAT_ID,
     ATTR_CONFIG_ENTRY_ID,
+    ATTR_FILE_PATH,
     ATTR_MESSAGE,
     ATTR_PARSE_MODE,
     ATTR_PHOTO,
+    MAX_IMAGE_BYTES,
+    CHAT_ACTION_TYPING,
+    CHAT_ACTIONS,
+    CONF_AGENT_ID,
+    CONF_ASSIST,
     CONF_BOT_TOKEN,
     CONF_CHAT_ID,
     CONF_PLATFORM,
@@ -53,6 +63,7 @@ from .const import (
     PLATFORM_POLLING,
     PARSE_MODES,
     PLATFORM_WEBHOOKS,
+    SERVICE_SEND_CHAT_ACTION,
     SERVICE_SEND_MESSAGE,
     SERVICE_SEND_PHOTO,
     SUBENTRY_TYPE_ALLOWED_CHAT,
@@ -82,8 +93,18 @@ SEND_PHOTO_SCHEMA = vol.Schema(
     {
         vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
         vol.Optional(ATTR_CHAT_ID): vol.All(cv.ensure_list, [cv.string]),
-        vol.Required(ATTR_PHOTO): cv.url,
+        vol.Optional(ATTR_PHOTO): cv.url,
+        vol.Optional(ATTR_CAMERA_ENTITY_ID): cv.entity_id,
+        vol.Optional(ATTR_FILE_PATH): cv.string,
         vol.Optional(ATTR_CAPTION): cv.string,
+        **_TARGET_FIELDS,
+    }
+)
+SEND_CHAT_ACTION_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        vol.Optional(ATTR_CHAT_ID): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional(ATTR_ACTION, default=CHAT_ACTION_TYPING): vol.In(CHAT_ACTIONS),
         **_TARGET_FIELDS,
     }
 )
@@ -218,6 +239,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ZaloBotConfigEntry) -> 
         if not hass.config_entries.async_loaded_entries(DOMAIN):
             hass.services.async_remove(DOMAIN, SERVICE_SEND_MESSAGE)
             hass.services.async_remove(DOMAIN, SERVICE_SEND_PHOTO)
+            hass.services.async_remove(DOMAIN, SERVICE_SEND_CHAT_ACTION)
     return unload_ok
 
 
@@ -445,6 +467,62 @@ def _handle_update(
         },
     )
 
+    # Chat bật "Trả lời bằng Assist": chuyển tin văn bản cho conversation agent
+    text = (message.get("text") or "").strip()
+    if text and update.get("event_name") in (None, "message.text.received"):
+        for subentry in entry.subentries.values():
+            if (
+                subentry.subentry_type == SUBENTRY_TYPE_ALLOWED_CHAT
+                and subentry.data.get(CONF_CHAT_ID) == chat_id
+                and subentry.data.get(CONF_ASSIST)
+            ):
+                entry.async_create_background_task(
+                    hass,
+                    _async_assist_reply(
+                        hass, entry, chat_id, text, subentry.data.get(CONF_AGENT_ID) or None
+                    ),
+                    name=f"{DOMAIN}_assist_{chat_id}",
+                )
+                break
+
+
+async def _async_assist_reply(
+    hass: HomeAssistant,
+    entry: ZaloBotConfigEntry,
+    chat_id: str,
+    text: str,
+    agent_id: str | None,
+) -> None:
+    """Hỏi Assist / AI rồi gửi câu trả lời về đúng chat."""
+    from homeassistant.components import conversation  # noqa: PLC0415
+
+    # Hiện "đang nhập..." trong lúc Assist xử lý (lỗi ở đây không quan trọng)
+    try:
+        await entry.runtime_data.client.send_chat_action(chat_id, CHAT_ACTION_TYPING)
+    except ZaloBotError as err:
+        _LOGGER.debug("sendChatAction lỗi: %s", err)
+
+    try:
+        result = await conversation.async_converse(
+            hass,
+            text=text,
+            conversation_id=f"{DOMAIN}_{chat_id}",  # giữ mạch hội thoại theo từng chat
+            context=Context(),
+            language=hass.config.language,
+            agent_id=agent_id,
+        )
+        speech = (result.response.speech or {}).get("plain", {}).get("speech", "")
+    except Exception:  # noqa: BLE001 - agent lỗi không được làm hỏng vòng nhận tin
+        _LOGGER.exception("Assist xử lý tin nhắn Zalo thất bại")
+        speech = "Xin lỗi, Assist gặp lỗi khi xử lý tin nhắn này."
+
+    if not speech:
+        return
+    try:
+        await entry.runtime_data.client.send_message(chat_id, speech)
+    except ZaloBotError as err:
+        _LOGGER.warning("Gửi câu trả lời của Assist tới %s thất bại: %s", chat_id, err)
+
 
 # ---------------------------------------------------------------- services
 
@@ -520,6 +598,59 @@ async def _async_resolve_targets(
     return targets
 
 
+async def _async_photo_source(
+    hass: HomeAssistant, call: ServiceCall
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Trả về (url, None) nếu gửi bằng URL, hoặc (None, file) nếu tải ảnh lên Zalo.
+
+    file = {"data": bytes, "filename": str, "content_type": str}.
+    """
+    sources = [
+        key
+        for key in (ATTR_PHOTO, ATTR_CAMERA_ENTITY_ID, ATTR_FILE_PATH)
+        if call.data.get(key)
+    ]
+    if len(sources) != 1:
+        raise HomeAssistantError(
+            "Provide exactly one of: photo (URL), camera_entity_id, file_path"
+        )
+    if sources[0] == ATTR_PHOTO:
+        return call.data[ATTR_PHOTO], None
+
+    if sources[0] == ATTR_CAMERA_ENTITY_ID:
+        from homeassistant.components import camera  # noqa: PLC0415
+
+        try:
+            image = await camera.async_get_image(hass, call.data[ATTR_CAMERA_ENTITY_ID])
+        except HomeAssistantError as err:
+            raise HomeAssistantError(f"Could not get a snapshot from the camera: {err}") from err
+        content_type, data = image.content_type, image.content
+        filename = f"{call.data[ATTR_CAMERA_ENTITY_ID].split('.')[-1]}.jpg"
+    else:
+        path = call.data[ATTR_FILE_PATH]
+        if not hass.config.is_allowed_path(path):
+            raise HomeAssistantError(
+                f"{path} is not allowed. Add its folder to allowlist_external_dirs in configuration.yaml"
+            )
+
+        def _read() -> bytes:
+            with open(path, "rb") as file:
+                return file.read(MAX_IMAGE_BYTES + 1)
+
+        try:
+            data = await hass.async_add_executor_job(_read)
+        except OSError as err:
+            raise HomeAssistantError(f"Could not read {path}: {err}") from err
+        content_type = mimetypes.guess_type(path)[0] or ""
+        filename = os.path.basename(path)
+
+    if not content_type.startswith("image/"):
+        raise HomeAssistantError(f"The source is not an image ({content_type or 'unknown type'})")
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HomeAssistantError("The image is larger than 10 MB")
+    return None, {"data": data, "filename": filename, "content_type": content_type}
+
+
 def _async_register_services(hass: HomeAssistant) -> None:
     if hass.services.has_service(DOMAIN, SERVICE_SEND_MESSAGE):
         return
@@ -534,16 +665,33 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 raise HomeAssistantError(f"Gửi tin Zalo tới {chat_id} thất bại: {err}") from err
 
     async def handle_send_photo(call: ServiceCall) -> None:
-        for entry, chat_id in await _async_resolve_targets(hass, call):
+        targets = await _async_resolve_targets(hass, call)
+        url, file = await _async_photo_source(hass, call)  # chụp/đọc ảnh một lần
+        for entry, chat_id in targets:
             try:
                 await entry.runtime_data.client.send_photo(
-                    chat_id, call.data[ATTR_PHOTO], call.data.get(ATTR_CAPTION)
+                    chat_id, url, call.data.get(ATTR_CAPTION), **(file or {})
                 )
             except ZaloBotError as err:
                 raise HomeAssistantError(f"Gửi ảnh Zalo tới {chat_id} thất bại: {err}") from err
 
+    async def handle_send_chat_action(call: ServiceCall) -> None:
+        for entry, chat_id in await _async_resolve_targets(hass, call):
+            try:
+                await entry.runtime_data.client.send_chat_action(chat_id, call.data[ATTR_ACTION])
+            except ZaloBotError as err:
+                raise HomeAssistantError(
+                    f"Gửi trạng thái Zalo tới {chat_id} thất bại: {err}"
+                ) from err
+
     hass.services.async_register(
         DOMAIN, SERVICE_SEND_MESSAGE, handle_send_message, schema=SEND_MESSAGE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SEND_CHAT_ACTION,
+        handle_send_chat_action,
+        schema=SEND_CHAT_ACTION_SCHEMA,
     )
     hass.services.async_register(
         DOMAIN, SERVICE_SEND_PHOTO, handle_send_photo, schema=SEND_PHOTO_SCHEMA

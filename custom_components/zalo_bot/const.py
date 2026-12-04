@@ -13,6 +13,8 @@ CONF_WEBHOOK_SECRET = "webhook_secret"  # tự sinh, lưu trong entry.data
 SUBENTRY_TYPE_ALLOWED_CHAT = "allowed_chat"
 CONF_CHAT_ID = "chat_id"
 CONF_NAME = "name"
+CONF_ASSIST = "assist"  # trả lời tin nhắn bằng Assist / AI
+CONF_AGENT_ID = "agent_id"  # conversation agent (bỏ trống = agent mặc định)
 
 # --- platform (cách bot làm việc), giống Telegram bot
 PLATFORM_BROADCAST = "broadcast"  # chỉ gửi, không nhận
@@ -50,6 +52,16 @@ ATTR_MESSAGE = "message"
 ATTR_PARSE_MODE = "parse_mode"
 ATTR_PHOTO = "photo"
 ATTR_CAPTION = "caption"
+ATTR_ACTION = "action"
+ATTR_CAMERA_ENTITY_ID = "camera_entity_id"
+ATTR_FILE_PATH = "file_path"
+MAX_CAPTION_LENGTH = 2000  # giới hạn caption của sendPhoto
+MAX_IMAGE_BYTES = 10 * 1024 * 1024  # giới hạn an toàn phía HA khi tải ảnh lên
 
 SERVICE_SEND_MESSAGE = "send_message"
 SERVICE_SEND_PHOTO = "send_photo"
+SERVICE_SEND_CHAT_ACTION = "send_chat_action"
+
+# Hành động hiển thị của bot (sendChatAction). upload_photo mới "sắp ra mắt" nên chưa đưa vào.
+CHAT_ACTION_TYPING = "typing"
+CHAT_ACTIONS = [CHAT_ACTION_TYPING]

@@ -8,7 +8,7 @@ from typing import Any
 
 import aiohttp
 
-from .const import API_BASE_URL, LONG_POLL_TIMEOUT, MAX_MESSAGE_LENGTH
+from .const import API_BASE_URL, LONG_POLL_TIMEOUT, MAX_CAPTION_LENGTH, MAX_MESSAGE_LENGTH
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,13 +72,16 @@ class ZaloBotClient:
         method: str,
         payload: dict[str, Any] | None = None,
         *,
+        form: aiohttp.FormData | None = None,
         timeout: float = 15,
     ) -> Any:
+        # form: multipart/form-data (tải file lên); mặc định gửi JSON
+        body: dict[str, Any] = {"data": form} if form is not None else {"json": payload or {}}
         try:
             async with self._session.post(
                 self._url(method),
-                json=payload or {},
                 timeout=aiohttp.ClientTimeout(total=timeout),
+                **body,
             ) as resp:
                 try:
                     data = await resp.json(content_type=None)
@@ -157,10 +160,30 @@ class ZaloBotClient:
         return last
 
     async def send_photo(
-        self, chat_id: str, photo_url: str, caption: str | None = None
+        self,
+        chat_id: str,
+        photo_url: str | None = None,
+        caption: str | None = None,
+        *,
+        data: bytes | None = None,
+        filename: str = "photo.jpg",
+        content_type: str = "image/jpeg",
     ) -> dict[str, Any]:
-        """Gửi ảnh từ URL công khai."""
+        """Gửi ảnh: từ URL (JSON) hoặc tải file lên (multipart/form-data)."""
+        caption = caption[:MAX_CAPTION_LENGTH] if caption else None
+        if data is not None:
+            form = aiohttp.FormData()
+            form.add_field("chat_id", chat_id)
+            if caption:
+                form.add_field("caption", caption)
+            form.add_field("photo", data, filename=filename, content_type=content_type)
+            return await self._call("sendPhoto", form=form, timeout=60)
+
         payload: dict[str, Any] = {"chat_id": chat_id, "photo": photo_url}
         if caption:
             payload["caption"] = caption
         return await self._call("sendPhoto", payload)
+
+    async def send_chat_action(self, chat_id: str, action: str = "typing") -> None:
+        """Hiện trạng thái tạm thời của bot (ví dụ "đang nhập...")."""
+        await self._call("sendChatAction", {"chat_id": chat_id, "action": action})

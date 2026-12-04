@@ -68,7 +68,18 @@
           "description": "Chỉ các chat được thêm ở đây mới gửi được tin tới Home Assistant, và mỗi chat có một entity notify riêng. Nếu một chat chưa được phép nhắn cho bot, sẽ có thông báo hiện Chat ID của chat đó.",
           "data": {
             "chat_id": "Chat ID",
-            "name": "Tên (tuỳ chọn)"
+            "name": "Tên (tuỳ chọn)",
+            "assist": "Trả lời bằng Assist / AI",
+            "agent_id": "Conversation agent (để trống = mặc định)"
+          }
+        },
+        "reconfigure": {
+          "title": "Chat ID được phép",
+          "description": "Đổi tên chat hoặc bật/tắt trả lời bằng Assist. Khi bật, tin văn bản từ chat này được gửi cho conversation agent và câu trả lời được gửi lại.",
+          "data": {
+            "name": "Tên (tuỳ chọn)",
+            "assist": "Trả lời bằng Assist / AI",
+            "agent_id": "Conversation agent (để trống = mặc định)"
           }
         }
       },
@@ -76,10 +87,12 @@
         "invalid_chat_id": "Hãy nhập Chat ID"
       },
       "abort": {
-        "already_configured": "Chat ID này đã được thêm"
+        "already_configured": "Chat ID này đã được thêm",
+        "reconfigure_successful": "Đã cập nhật chat"
       },
       "initiate_flow": {
-        "user": "Thêm chat ID được phép"
+        "user": "Thêm chat ID được phép",
+        "reconfigure": "Cấu hình lại chat"
       },
       "entry_type": "Chat ID được phép"
     }
@@ -142,15 +155,41 @@
     },
     "send_photo": {
       "name": "Gửi ảnh",
-      "description": "Gửi ảnh từ URL công khai.",
+      "description": "Gửi ảnh. Chọn một nguồn: URL công khai, ảnh chụp từ camera hoặc file trong máy.",
       "fields": {
         "photo": {
           "name": "URL ảnh",
           "description": "URL truy cập được từ internet."
         },
+        "camera_entity_id": {
+          "name": "Camera",
+          "description": "Chụp ảnh từ camera này rồi tải lên Zalo."
+        },
+        "file_path": {
+          "name": "Đường dẫn file",
+          "description": "Đường dẫn tới file ảnh nằm trong thư mục được phép (xem allowlist_external_dirs)."
+        },
         "caption": {
           "name": "Chú thích",
           "description": "Chú thích cho ảnh."
+        },
+        "chat_id": {
+          "name": "Chat ID (nhập tay)",
+          "description": "Chỉ cần khi chat không có trong danh sách, ví dụ lấy từ trigger.event.data.chat_id. Được cộng thêm vào các chat đã chọn ở mục tiêu phía trên."
+        },
+        "config_entry_id": {
+          "name": "Bot",
+          "description": "Chọn bot cần dùng. Bỏ trống để dùng bot đầu tiên."
+        }
+      }
+    },
+    "send_chat_action": {
+      "name": "Gửi trạng thái chat",
+      "description": "Hiện trạng thái tạm thời của bot trong chat, ví dụ \"đang nhập\".",
+      "fields": {
+        "action": {
+          "name": "Hành động",
+          "description": "Trạng thái bot phát ra. Hiện chỉ có typing (đang nhập)."
         },
         "chat_id": {
           "name": "Chat ID (nhập tay)",

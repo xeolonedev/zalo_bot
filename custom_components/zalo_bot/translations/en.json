@@ -68,7 +68,18 @@
           "description": "Only chats added here can send messages to Home Assistant, and each one gets its own notify entity. If a chat that is not allowed messages the bot, a notification shows its Chat ID.",
           "data": {
             "chat_id": "Chat ID",
-            "name": "Name (optional)"
+            "name": "Name (optional)",
+            "assist": "Reply with Assist / AI",
+            "agent_id": "Conversation agent (empty = default)"
+          }
+        },
+        "reconfigure": {
+          "title": "Allowed chat ID",
+          "description": "Rename this chat or turn Assist replies on or off. When on, text messages from this chat are sent to the conversation agent and the answer is sent back.",
+          "data": {
+            "name": "Name (optional)",
+            "assist": "Reply with Assist / AI",
+            "agent_id": "Conversation agent (empty = default)"
           }
         }
       },
@@ -76,10 +87,12 @@
         "invalid_chat_id": "Enter a Chat ID"
       },
       "abort": {
-        "already_configured": "This Chat ID is already allowed"
+        "already_configured": "This Chat ID is already allowed",
+        "reconfigure_successful": "Chat updated"
       },
       "initiate_flow": {
-        "user": "Add allowed chat ID"
+        "user": "Add allowed chat ID",
+        "reconfigure": "Reconfigure chat"
       },
       "entry_type": "Allowed chat ID"
     }
@@ -142,15 +155,41 @@
     },
     "send_photo": {
       "name": "Send photo",
-      "description": "Sends a photo from a public URL.",
+      "description": "Sends a photo. Choose one source: a public URL, a camera snapshot, or a local file.",
       "fields": {
         "photo": {
           "name": "Photo URL",
           "description": "A URL reachable from the internet."
         },
+        "camera_entity_id": {
+          "name": "Camera",
+          "description": "Takes a snapshot from this camera and uploads it to Zalo."
+        },
+        "file_path": {
+          "name": "File path",
+          "description": "Path to an image file in an allowed folder (see allowlist_external_dirs)."
+        },
         "caption": {
           "name": "Caption",
           "description": "Photo caption."
+        },
+        "chat_id": {
+          "name": "Chat ID",
+          "description": "Only needed for a chat that is not in the list, for example one taken from trigger.event.data.chat_id. Added to the chats selected in the target above."
+        },
+        "config_entry_id": {
+          "name": "Bot",
+          "description": "Which bot to use. Leave empty for the first bot."
+        }
+      }
+    },
+    "send_chat_action": {
+      "name": "Send chat action",
+      "description": "Shows a temporary status of the bot in the chat, for example the typing indicator.",
+      "fields": {
+        "action": {
+          "name": "Action",
+          "description": "What the bot shows. Only typing is available for now."
         },
         "chat_id": {
           "name": "Chat ID",

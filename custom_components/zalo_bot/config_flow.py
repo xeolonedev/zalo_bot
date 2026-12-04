@@ -21,6 +21,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.selector import (
+    selector,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -31,6 +32,8 @@ from homeassistant.helpers.selector import (
 
 from .api import ZaloBotAuthError, ZaloBotClient, ZaloBotConnectionError, ZaloBotError
 from .const import (
+    CONF_AGENT_ID,
+    CONF_ASSIST,
     CONF_BOT_TOKEN,
     CONF_CHAT_ID,
     CONF_NAME,
@@ -283,6 +286,22 @@ class ZaloBotConfigFlow(ConfigFlow, domain=DOMAIN):
         return {SUBENTRY_TYPE_ALLOWED_CHAT: AllowedChatSubentryFlowHandler}
 
 
+def _chat_schema(defaults: Mapping[str, Any], with_chat_id: bool) -> vol.Schema:
+    """Form của một chat được phép (có bật/tắt Assist)."""
+    fields: dict[Any, Any] = {}
+    if with_chat_id:
+        fields[vol.Required(CONF_CHAT_ID)] = str
+    fields[vol.Optional(CONF_NAME, default=defaults.get(CONF_NAME, ""))] = str
+    fields[vol.Optional(CONF_ASSIST, default=defaults.get(CONF_ASSIST, False))] = bool
+    agent_key = (
+        vol.Optional(CONF_AGENT_ID, description={"suggested_value": defaults[CONF_AGENT_ID]})
+        if defaults.get(CONF_AGENT_ID)
+        else vol.Optional(CONF_AGENT_ID)
+    )
+    fields[agent_key] = selector({"conversation_agent": {}})
+    return vol.Schema(fields)
+
+
 class AllowedChatSubentryFlowHandler(ConfigSubentryFlow):
     """Nút "Add allowed chat ID": mỗi chat là một mục con có entity notify riêng."""
 
@@ -305,17 +324,45 @@ class AllowedChatSubentryFlowHandler(ConfigSubentryFlow):
                 title = (user_input.get(CONF_NAME) or "").strip() or chat_id
                 return self.async_create_entry(
                     title=title,
-                    data={CONF_CHAT_ID: chat_id},
+                    data={
+                        CONF_CHAT_ID: chat_id,
+                        CONF_ASSIST: user_input.get(CONF_ASSIST, False),
+                        CONF_AGENT_ID: user_input.get(CONF_AGENT_ID) or "",
+                    },
                     unique_id=chat_id,
                 )
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_CHAT_ID): str,
-                    vol.Optional(CONF_NAME, default=""): str,
-                }
-            ),
+            data_schema=_chat_schema({}, with_chat_id=True),
             errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Sửa tên / bật tắt Assist của một chat đã thêm."""
+        subentry = self._get_reconfigure_subentry()
+
+        if user_input is not None:
+            title = (user_input.get(CONF_NAME) or "").strip() or subentry.data[CONF_CHAT_ID]
+            return self.async_update_and_abort(
+                self._get_entry(),
+                subentry,
+                title=title,
+                data={
+                    **subentry.data,
+                    CONF_ASSIST: user_input.get(CONF_ASSIST, False),
+                    CONF_AGENT_ID: user_input.get(CONF_AGENT_ID) or "",
+                },
+            )
+
+        defaults = {
+            CONF_NAME: subentry.title if subentry.title != subentry.data[CONF_CHAT_ID] else "",
+            CONF_ASSIST: subentry.data.get(CONF_ASSIST, False),
+            CONF_AGENT_ID: subentry.data.get(CONF_AGENT_ID, ""),
+        }
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=_chat_schema(defaults, with_chat_id=False),
         )

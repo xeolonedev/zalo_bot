@@ -37,14 +37,48 @@ send_photo:
       domain: notify
   fields:
     photo:
-      required: true
+      required: false
       example: "https://example.com/camera.jpg"
+      selector:
+        text:
+    camera_entity_id:
+      required: false
+      selector:
+        entity:
+          domain: camera
+    file_path:
+      required: false
+      example: "/config/www/snapshot.jpg"
       selector:
         text:
     caption:
       required: false
       selector:
         text:
+    chat_id:
+      required: false
+      selector:
+        text:
+          multiple: true
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: zalo_bot
+
+send_chat_action:
+  target:
+    entity:
+      integration: zalo_bot
+      domain: notify
+  fields:
+    action:
+      required: false
+      default: typing
+      selector:
+        select:
+          options:
+            - typing
     chat_id:
       required: false
       selector:
