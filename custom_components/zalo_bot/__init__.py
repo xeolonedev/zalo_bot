@@ -11,7 +11,9 @@ import secrets
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
+from urllib.parse import urlsplit
 
+import aiohttp
 import voluptuous as vol
 from aiohttp import web
 
@@ -30,6 +32,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.network import NoURLAvailableError
 
+from .audio import async_convert_to_aac
 from .api import (
     ZaloBotAuthError,
     ZaloBotClient,
@@ -42,11 +45,18 @@ from .const import (
     ATTR_CAPTION,
     ATTR_CHAT_ID,
     ATTR_CONFIG_ENTRY_ID,
+    ATTR_FILE_NAME,
     ATTR_FILE_PATH,
+    ATTR_FILE_URL,
     ATTR_MESSAGE,
     ATTR_PARSE_MODE,
     ATTR_PHOTO,
+    ATTR_VOICE_URL,
+    FILE_EXTENSIONS,
+    MAX_FILE_NAME_LENGTH,
+    MAX_FILE_UPLOAD_BYTES,
     MAX_IMAGE_BYTES,
+    MAX_VOICE_BYTES,
     CHAT_ACTION_TYPING,
     CHAT_ACTIONS,
     CONF_AGENT_ID,
@@ -65,7 +75,9 @@ from .const import (
     PLATFORM_WEBHOOKS,
     SERVICE_SEND_CHAT_ACTION,
     SERVICE_SEND_MESSAGE,
+    SERVICE_SEND_FILE,
     SERVICE_SEND_PHOTO,
+    SERVICE_SEND_VOICE,
     SUBENTRY_TYPE_ALLOWED_CHAT,
     WEBHOOK_SECRET_HEADER,
 )
@@ -97,6 +109,26 @@ SEND_PHOTO_SCHEMA = vol.Schema(
         vol.Optional(ATTR_CAMERA_ENTITY_ID): cv.entity_id,
         vol.Optional(ATTR_FILE_PATH): cv.string,
         vol.Optional(ATTR_CAPTION): cv.string,
+        **_TARGET_FIELDS,
+    }
+)
+SEND_FILE_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        vol.Optional(ATTR_CHAT_ID): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional(ATTR_FILE_URL): cv.url,
+        vol.Optional(ATTR_FILE_PATH): cv.string,
+        vol.Optional(ATTR_FILE_NAME): vol.All(cv.string, vol.Length(max=MAX_FILE_NAME_LENGTH)),
+        vol.Optional(ATTR_CAPTION): cv.string,
+        **_TARGET_FIELDS,
+    }
+)
+SEND_VOICE_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        vol.Optional(ATTR_CHAT_ID): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional(ATTR_VOICE_URL): cv.url,
+        vol.Optional(ATTR_FILE_PATH): cv.string,
         **_TARGET_FIELDS,
     }
 )
@@ -240,6 +272,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ZaloBotConfigEntry) -> 
             hass.services.async_remove(DOMAIN, SERVICE_SEND_MESSAGE)
             hass.services.async_remove(DOMAIN, SERVICE_SEND_PHOTO)
             hass.services.async_remove(DOMAIN, SERVICE_SEND_CHAT_ACTION)
+            hass.services.async_remove(DOMAIN, SERVICE_SEND_VOICE)
+            hass.services.async_remove(DOMAIN, SERVICE_SEND_FILE)
     return unload_ok
 
 
@@ -651,6 +685,118 @@ async def _async_photo_source(
     return None, {"data": data, "filename": filename, "content_type": content_type}
 
 
+async def _async_voice_source(
+    hass: HomeAssistant, call: ServiceCall
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Trả về (url, None) hoặc (None, file) cho sendVoice.
+
+    Zalo chỉ nhận AAC. File .aac / URL .aac được dùng nguyên; định dạng khác (mp3, wav, ogg,
+    m4a, flac...) được đổi sang AAC bằng ffmpeg rồi tải lên.
+    """
+    sources = [key for key in (ATTR_VOICE_URL, ATTR_FILE_PATH) if call.data.get(key)]
+    if len(sources) != 1:
+        raise HomeAssistantError("Provide exactly one of: voice_url, file_path")
+
+    if sources[0] == ATTR_VOICE_URL:
+        url = call.data[ATTR_VOICE_URL]
+        if not url.lower().startswith("https://"):
+            raise HomeAssistantError("voice_url must be a public HTTPS link")
+        if urlsplit(url).path.lower().endswith(".aac"):
+            return url, None  # Zalo tự tải
+        session = async_get_clientsession(hass)
+        try:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=30)) as resp:
+                resp.raise_for_status()
+                data = await resp.content.read(MAX_VOICE_BYTES + 1)
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise HomeAssistantError(f"Could not download {url}: {err}") from err
+        if len(data) > MAX_VOICE_BYTES:
+            raise HomeAssistantError("The audio file is larger than 16 MB")
+        aac = await async_convert_to_aac(hass, data=data)
+        return None, {"data": aac, "filename": "voice.aac"}
+
+    path = call.data[ATTR_FILE_PATH]
+    if not hass.config.is_allowed_path(path):
+        raise HomeAssistantError(
+            f"{path} is not allowed. Add its folder to allowlist_external_dirs in configuration.yaml"
+        )
+    base = os.path.splitext(os.path.basename(path))[0] or "voice"
+
+    def _read() -> bytes:
+        with open(path, "rb") as file:
+            return file.read(MAX_VOICE_BYTES + 1)
+
+    if path.lower().endswith(".aac"):
+        try:
+            data = await hass.async_add_executor_job(_read)
+        except OSError as err:
+            raise HomeAssistantError(f"Could not read {path}: {err}") from err
+        if len(data) > MAX_VOICE_BYTES:
+            raise HomeAssistantError("The audio file is larger than 16 MB")
+        return None, {"data": data, "filename": f"{base}.aac"}
+
+    if not await hass.async_add_executor_job(os.path.isfile, path):
+        raise HomeAssistantError(f"File not found: {path}")
+    aac = await async_convert_to_aac(hass, path=path)
+    if len(aac) > MAX_VOICE_BYTES:
+        raise HomeAssistantError("The converted audio is larger than 16 MB")
+    return None, {"data": aac, "filename": f"{base}.aac"}
+
+
+async def _async_file_source(
+    hass: HomeAssistant, call: ServiceCall
+) -> tuple[str | None, str | None, bytes | None]:
+    """Trả về (file_url, file_name, data) cho sendFile. Phải có đúng một trong file_url / file_path."""
+    sources = [key for key in (ATTR_FILE_URL, ATTR_FILE_PATH) if call.data.get(key)]
+    if len(sources) != 1:
+        raise HomeAssistantError("Provide exactly one of: file_url, file_path")
+    name: str | None = call.data.get(ATTR_FILE_NAME)
+
+    def _check_extension(candidate: str) -> None:
+        if not candidate.lower().endswith(FILE_EXTENSIONS):
+            raise HomeAssistantError(
+                f"Zalo does not support this file type ({candidate}). Supported: "
+                + ", ".join(FILE_EXTENSIONS)
+            )
+
+    if sources[0] == ATTR_FILE_URL:
+        url = call.data[ATTR_FILE_URL]
+        if not url.lower().startswith("https://"):
+            raise HomeAssistantError("file_url must be a public HTTPS link straight to the file")
+        url_name = os.path.basename(urlsplit(url).path)
+        if name:
+            _check_extension(name)
+        elif os.path.splitext(url_name)[1]:
+            _check_extension(url_name)
+        return url, name, None
+
+    path = call.data[ATTR_FILE_PATH]
+    if not hass.config.is_allowed_path(path):
+        raise HomeAssistantError(
+            f"{path} is not allowed. Add its folder to allowlist_external_dirs in configuration.yaml"
+        )
+    name = name or os.path.basename(path)
+    _check_extension(name)
+
+    def _read() -> bytes | None:
+        if not os.path.isfile(path):
+            return None
+        if os.path.getsize(path) > MAX_FILE_UPLOAD_BYTES:
+            raise ValueError
+        with open(path, "rb") as file:
+            return file.read()
+
+    try:
+        data = await hass.async_add_executor_job(_read)
+    except ValueError as err:
+        raise HomeAssistantError("The file is larger than 50 MB") from err
+    except OSError as err:
+        raise HomeAssistantError(f"Could not read {path}: {err}") from err
+    if data is None:
+        raise HomeAssistantError(f"File not found: {path}")
+    return None, name, data
+
+
 def _async_register_services(hass: HomeAssistant) -> None:
     if hass.services.has_service(DOMAIN, SERVICE_SEND_MESSAGE):
         return
@@ -675,6 +821,28 @@ def _async_register_services(hass: HomeAssistant) -> None:
             except ZaloBotError as err:
                 raise HomeAssistantError(f"Gửi ảnh Zalo tới {chat_id} thất bại: {err}") from err
 
+    async def handle_send_voice(call: ServiceCall) -> None:
+        targets = await _async_resolve_targets(hass, call)
+        url, file = await _async_voice_source(hass, call)
+        for entry, chat_id in targets:
+            try:
+                await entry.runtime_data.client.send_voice(chat_id, url, **(file or {}))
+            except ZaloBotError as err:
+                raise HomeAssistantError(
+                    f"Gửi tin thoại Zalo tới {chat_id} thất bại: {err}"
+                ) from err
+
+    async def handle_send_file(call: ServiceCall) -> None:
+        targets = await _async_resolve_targets(hass, call)
+        url, name, data = await _async_file_source(hass, call)
+        for entry, chat_id in targets:
+            try:
+                await entry.runtime_data.client.send_file(
+                    chat_id, url, call.data.get(ATTR_CAPTION), name, data=data
+                )
+            except ZaloBotError as err:
+                raise HomeAssistantError(f"Gửi tệp Zalo tới {chat_id} thất bại: {err}") from err
+
     async def handle_send_chat_action(call: ServiceCall) -> None:
         for entry, chat_id in await _async_resolve_targets(hass, call):
             try:
@@ -686,6 +854,12 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         DOMAIN, SERVICE_SEND_MESSAGE, handle_send_message, schema=SEND_MESSAGE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_SEND_VOICE, handle_send_voice, schema=SEND_VOICE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_SEND_FILE, handle_send_file, schema=SEND_FILE_SCHEMA
     )
     hass.services.async_register(
         DOMAIN,

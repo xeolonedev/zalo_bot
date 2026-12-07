@@ -89,3 +89,66 @@ send_chat_action:
       selector:
         config_entry:
           integration: zalo_bot
+
+send_voice:
+  target:
+    entity:
+      integration: zalo_bot
+      domain: notify
+  fields:
+    voice_url:
+      required: false
+      example: "https://example.com/audio.mp3"
+      selector:
+        text:
+    file_path:
+      required: false
+      example: "/config/www/alert.mp3"
+      selector:
+        text:
+    chat_id:
+      required: false
+      selector:
+        text:
+          multiple: true
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: zalo_bot
+
+send_file:
+  target:
+    entity:
+      integration: zalo_bot
+      domain: notify
+  fields:
+    file_path:
+      required: false
+      example: "/config/www/bao-cao.pdf"
+      selector:
+        text:
+    file_url:
+      required: false
+      example: "https://example.com/bao-cao.pdf"
+      selector:
+        text:
+    file_name:
+      required: false
+      example: "bao-cao-thang-8.pdf"
+      selector:
+        text:
+    caption:
+      required: false
+      selector:
+        text:
+    chat_id:
+      required: false
+      selector:
+        text:
+          multiple: true
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: zalo_bot

@@ -11,6 +11,7 @@
   ],
   "config_flow": true,
   "dependencies": [
+    "ffmpeg",
     "webhook"
   ],
   "documentation": "https://github.com/xeolonedev/zalo_bot",
@@ -18,5 +19,5 @@
   "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/xeolonedev/zalo_bot/issues",
   "requirements": [],
-  "version": "0.5.0"
+  "version": "0.6.0"
 }

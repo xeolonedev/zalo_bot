@@ -187,3 +187,52 @@ class ZaloBotClient:
     async def send_chat_action(self, chat_id: str, action: str = "typing") -> None:
         """Hiện trạng thái tạm thời của bot (ví dụ "đang nhập...")."""
         await self._call("sendChatAction", {"chat_id": chat_id, "action": action})
+
+    async def send_voice(
+        self,
+        chat_id: str,
+        voice_url: str | None = None,
+        *,
+        data: bytes | None = None,
+        filename: str = "voice.aac",
+    ) -> dict[str, Any]:
+        """Gửi tin nhắn thoại (.aac): từ URL (JSON) hoặc tải file lên (multipart)."""
+        if data is not None:
+            form = aiohttp.FormData()
+            form.add_field("chat_id", chat_id)
+            form.add_field("voice", data, filename=filename, content_type="audio/aac")
+            return await self._call("sendVoice", form=form, timeout=60)
+        return await self._call("sendVoice", {"chat_id": chat_id, "voice_url": voice_url})
+
+    async def send_file(
+        self,
+        chat_id: str,
+        file_url: str | None = None,
+        caption: str | None = None,
+        file_name: str | None = None,
+        *,
+        data: bytes | None = None,
+    ) -> dict[str, Any]:
+        """Gửi tệp: từ URL (JSON) hoặc tải lên (multipart). Phải có đúng một trong hai."""
+        caption = caption[:MAX_CAPTION_LENGTH] if caption else None
+        if data is not None:
+            form = aiohttp.FormData()
+            form.add_field("chat_id", chat_id)
+            if caption:
+                form.add_field("caption", caption)
+            if file_name:
+                form.add_field("file_name", file_name)
+            form.add_field(
+                "file",
+                data,
+                filename=file_name or "file",
+                content_type="application/octet-stream",
+            )
+            return await self._call("sendFile", form=form, timeout=180)
+
+        payload: dict[str, Any] = {"chat_id": chat_id, "file_url": file_url}
+        if caption:
+            payload["caption"] = caption
+        if file_name:
+            payload["file_name"] = file_name
+        return await self._call("sendFile", payload, timeout=60)

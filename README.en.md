@@ -3,7 +3,7 @@
 🇻🇳 [Tiếng Việt](README.md) · 🇬🇧 English
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz)
-![Version](https://img.shields.io/badge/version-0.4.0-blue.svg)
+![Version](https://img.shields.io/badge/version-0.6.0-blue.svg)
 ![Status](https://img.shields.io/badge/status-beta-yellow.svg)
 
 A **Home Assistant** custom integration for the **[Zalo Bot Platform](https://bot.zaloplatforms.com)**. Send notifications,
@@ -15,8 +15,20 @@ Telegram bot integration**.
 > (Official Account) or enterprise bots. This is a **beta**: it has been tested on a limited number of setups
 > (see [Known limitations](#known-limitations)).
 
+## What's new
+
+**0.6.0**
+- **Voice messages**: the `zalo_bot.send_voice` service. It takes mp3, wav, ogg, m4a, flac, aac... and converts to AAC with ffmpeg. Works in private chats and groups.
+- **Files**: the `zalo_bot.send_file` service sends PDF, Word, Excel, zip, images, audio, video... from a local file (up to 50 MB) or an HTTPS link (up to 20 MB).
+
+**0.5.0**
+- **Photos from a camera or file**: `zalo_bot.send_photo` also takes `camera_entity_id` and `file_path`. The image is uploaded straight to Zalo, so no public URL is needed.
+- **Typing indicator**: the `zalo_bot.send_chat_action` service.
+- **Chat with Assist / AI** (optional, off by default, experimental): message the bot, Assist handles it and replies on Zalo. Turn it on per chat with *Reconfigure*.
+
 ## Table of contents
 
+- [What's new](#whats-new)
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -26,6 +38,7 @@ Telegram bot integration**.
 - [Devices and entities](#devices-and-entities)
 - [Receiving messages](#receiving-messages)
 - [Sending messages](#sending-messages)
+- [Chat with Assist / AI](#chat-with-assist--ai)
 - [Automation examples](#automation-examples)
 - [Security](#security)
 - [Diagnostics and troubleshooting](#diagnostics-and-troubleshooting)
@@ -44,7 +57,10 @@ Telegram bot integration**.
 - A **target picker** in actions: choose chats from your configured list instead of typing Chat IDs.
 - An **Update event** entity showing the latest received message (text, image, sticker, voice, other).
 - A **`zalo_bot_message_received`** event on the event bus (including the raw payload) for use as a trigger.
-- **`zalo_bot.send_message`** (with selectable **Markdown / HTML** formatting) and **`zalo_bot.send_photo`** services.
+- **`zalo_bot.send_message`** (with selectable **Markdown / HTML** formatting), **`zalo_bot.send_photo`** (URL, camera or file),
+  **`zalo_bot.send_voice`** (voice messages, converted to AAC automatically), **`zalo_bot.send_file`** (PDF, Office, zip...) and
+  **`zalo_bot.send_chat_action`** (typing indicator) services.
+- Optional **replies with Assist / AI** per chat.
 - Webhooks generate a secret automatically, verify the `X-Bot-Api-Secret-Token` header, and **fall back to Polling**
   if they cannot be enabled.
 - Messages longer than 2000 characters are **split automatically**.
@@ -60,6 +76,7 @@ Telegram bot integration**.
 - **Webhooks platform only:** Home Assistant reachable from the internet over **HTTPS** (Nabu Casa, External URL,
   Tailscale Funnel, Cloudflare Tunnel, ...).
 - No additional Python packages are required.
+- **ffmpeg**: only needed to send voice messages that are not already `.aac`. It is included in Home Assistant OS, Supervised and the official Docker image.
 
 ## Installation
 
@@ -198,16 +215,78 @@ supports `<b>`, `<i>` and `<s>`. Dynamic content containing `_` or `*` may be in
 
 ### `zalo_bot.send_photo`
 
+Choose **one** of three photo sources. For a camera or file, the image is **uploaded straight to Zalo**, so no public URL is needed.
+
 | Field | Required | Description |
 |---|---|---|
-| `photo` | Yes | A photo URL that is **reachable from the internet**. |
-| `caption` | No | Photo caption. |
+| `photo` | One of three | A photo URL that is **reachable from the internet**. |
+| `camera_entity_id` | One of three | A camera entity; the bot takes a snapshot and sends it. |
+| `file_path` | One of three | Path to an image file inside a folder allowed by `allowlist_external_dirs`. |
+| `caption` | No | Photo caption, up to 2000 characters (longer is truncated). |
 | target, `chat_id`, `config_entry_id` | No | Same as `send_message`. |
+
+Images from a camera or file are limited to 10 MB (a Home Assistant side limit).
+
+### `zalo_bot.send_voice`
+
+Sends a voice message to a private chat or a group. Choose **one** of two sources.
+
+| Field | Required | Description |
+|---|---|---|
+| `file_path` | One of two | An audio file inside a folder allowed by `allowlist_external_dirs`. |
+| `voice_url` | One of two | A **public HTTPS** link straight to the audio file. |
+| target, `chat_id`, `config_entry_id` | No | Same as `send_message`. |
+
+Zalo only accepts **AAC** (`.aac`), up to **16 MB**, with no caption. `.aac` files are sent as they are. Other formats
+(mp3, wav, ogg, m4a, flac...) are **converted to AAC automatically with Home Assistant's ffmpeg** and then uploaded. A link
+that is not `.aac` is downloaded first so it can be converted.
+
+### `zalo_bot.send_file`
+
+Sends a file to a private chat or a group. Choose **one** of two sources.
+
+| Field | Required | Description |
+|---|---|---|
+| `file_path` | One of two | A file inside a folder allowed by `allowlist_external_dirs`, uploaded up to **50 MB**. |
+| `file_url` | One of two | A **public HTTPS** link straight to the file; Zalo downloads it, up to **20 MB**. |
+| `file_name` | No | Name shown in the chat, up to 255 characters. The extension must match the file. Empty uses the file's own name. |
+| `caption` | No | Caption, up to 2000 characters. |
+| target, `chat_id`, `config_entry_id` | No | Same as `send_message`. |
+
+Extensions Zalo supports: `pdf`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`, `odt`, `ods`, `odp`, `rtf`, `txt`, `csv`, `zip`,
+`rar`, `7z`, `gz`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `mp3`, `m4a`, `aac`, `wav`, `mp4`, `mov`. A wrong extension fails
+immediately. Errors from Zalo (431 invalid link, 432 unsupported format, 433 too large) show their description in the error message.
+
+### `zalo_bot.send_chat_action`
+
+Makes the bot show a temporary status in the chat. For now Zalo only supports `typing`; `upload_photo` is listed as
+"coming soon".
+
+| Field | Required | Description |
+|---|---|---|
+| `action` | No | `typing` (default). |
+| target, `chat_id`, `config_entry_id` | No | Same as `send_message`. |
+
+> **Message quota:** according to Zalo's documentation, every `sendVoice` and `sendFile` call counts toward the bot's
+> **monthly message quota**. See *Pricing* on [bot.zaloplatforms.com](https://bot.zaloplatforms.com) for your quota.
 
 ### `notify.send_message`
 
 Each allowed chat has its own `notify` entity that accepts `message` and `title` (the title is prepended to the message).
 It sends plain text.
+
+## Chat with Assist / AI
+
+Each allowed chat has an option **Reply with Assist / AI** (experimental, off by default). When on, text messages from that
+chat are sent to Assist or the conversation agent you pick (for example an AI agent), and the answer is sent back to Zalo.
+For example, message "turn on the living room light" and the bot replies with the result.
+
+- Turn it on when adding a chat (**Add allowed chat ID**) or for an existing chat: its ⋮ menu → **Reconfigure**.
+- Leave **Conversation agent** empty to use Home Assistant's default agent.
+- The conversation context is kept separately per chat. While Assist works, the bot shows "typing".
+- Needs the **Polling** or **Webhooks** platform to receive messages. Broadcast only sends.
+- Messages still fire the `zalo_bot_message_received` event, so you can combine this with automations. Every reply is an
+  outgoing message and counts toward the bot's message quota.
 
 ## Automation examples
 
@@ -257,15 +336,44 @@ actions:
       message: "Living room light is on ✅"
 ```
 
-**Send a photo** (the photo needs a public URL)
+**Take a camera snapshot and send it on motion**
 ```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.front_door_motion
+    to: "on"
 actions:
+  - action: zalo_bot.send_chat_action
+    target:
+      entity_id: notify.your_chat_name
   - action: zalo_bot.send_photo
     target:
       entity_id: notify.your_chat_name
     data:
-      photo: "https://example.com/camera.jpg"
-      caption: "Door camera snapshot"
+      camera_entity_id: camera.front_door
+      caption: "Motion at the front door"
+```
+
+**Send a voice alert** (mp3, wav... converted to AAC automatically)
+```yaml
+actions:
+  - action: zalo_bot.send_voice
+    target:
+      entity_id: notify.your_chat_name
+    data:
+      file_path: /config/www/alert.mp3
+```
+
+**Send a report file**
+```yaml
+actions:
+  - action: zalo_bot.send_file
+    target:
+      entity_id: notify.your_chat_name
+    data:
+      file_path: /config/www/report.pdf
+      file_name: "August report.pdf"
+      caption: "August report"
 ```
 
 **Use the Update event entity as a trigger** (change the entity name to match your bot)
@@ -315,6 +423,9 @@ integration page.
 | Webhooks do not start; log says `setWebhook thất bại` ("setWebhook failed") or `Zalo không gọi được webhook` ("Zalo could not call the webhook") | The URL is not public HTTPS, or a proxy blocks it. Check the URL, try opening it from outside your network, review `use_x_forwarded_for`. The integration is running Polling in the meantime. |
 | Log: `Webhook Zalo bị từ chối: sai secret token` ("webhook rejected: wrong secret token") | A request reached the webhook without the right secret (this can be a random scan from the internet). If you just changed the secret, use *Reconfigure* to register it with Zalo again. |
 | Automation error `Không tìm thấy bot với config_entry_id ...` ("bot with config_entry_id ... not found") | The automation holds the ID of a bot you deleted and re-added. Open the action and re-select the **Bot** field, or leave it empty. |
+| Sending voice says `ffmpeg was not found` | Install ffmpeg or use a ready-made `.aac` file. Home Assistant OS, Supervised and the official Docker image include ffmpeg. |
+| Sending voice or a file returns code 428, 431, 432 or 433 | The file is invalid: wrong format, a link that is not a public HTTPS link straight to the file, or too large. The details are in the error message. |
+| Sending a photo from a file says `is not allowed` | Add the folder that holds the file to `allowlist_external_dirs` in `configuration.yaml`. |
 | The Chat ID field shows `Translation error` | Update to 0.3.4 or later and reload the page (Ctrl+F5). |
 | The target or format field is missing after an update | Restart Home Assistant and reload the page so the browser re-fetches the service list. |
 | `Setup failed for custom integration 'zalo_bot'` | Include the full log when opening an issue. This usually happens when Home Assistant changes an internal API. |
@@ -322,11 +433,12 @@ integration page.
 ## Known limitations
 
 - **Beta**: no automated tests yet, and only run on a limited number of setups.
-- `send_photo` only accepts a **public URL**; sending a local file is not supported yet.
+- Photos from a camera or file are limited to 10 MB (a Home Assistant side limit). Voice accepts AAC only, up to 16 MB; files up to 50 MB.
+- The Assist / AI feature is **experimental** and has not been widely tested.
 - Images, stickers and voice messages you receive only produce an **event** (type `message_image_received`, ...); the
   file is not downloaded.
-- `parse_mode` exists only on `send_message`. `send_photo` and the `notify` entity send plain text.
-- No buttons, outgoing stickers or "typing" indicator.
+- `parse_mode` exists only on `send_message`. `send_photo`, `send_file` and the `notify` entity send plain text.
+- No buttons or outgoing stickers. The monthly message quota is set by Zalo; the integration does not count it for you.
 - With several bots, services use the first bot unless you set `config_entry_id`.
 - Log messages and the "chat not allowed" notification are in Vietnamese only (the rest of the UI is translated).
 - The integration only relies on the APIs described in [Zalo's documentation](https://bot.zaloplatforms.com/docs). If Zalo
@@ -350,12 +462,16 @@ empty list meant "accept everyone". If yours was empty, add your chats yourself 
 | A device and notify entity per chat | Same |
 | Update event entity | Same |
 | `telegram_bot.send_message` | `zalo_bot.send_message` |
-| `telegram_bot.send_photo` | `zalo_bot.send_photo` (photo URL only) |
+| `telegram_bot.send_photo` | `zalo_bot.send_photo` (URL, camera or file) |
+| `telegram_bot.send_voice`, `send_document` | `zalo_bot.send_voice`, `zalo_bot.send_file` |
+| `telegram_bot.send_chat_action` | `zalo_bot.send_chat_action` (`typing` only) |
 | Events `telegram_text`, `telegram_command`, ... | `zalo_bot_message_received` (a single event; tell messages apart by `event_name` and `text`) |
 | Inline buttons, callbacks, message editing | Not available yet |
 
 ## Changelog
 
+- **0.6.0**: voice messages (`send_voice`, converted to AAC with ffmpeg) and files (`send_file`); fixed the `DeviceInfo['via_device_id']` warning.
+- **0.5.0**: photos from a camera or file with `send_photo` (uploaded straight to Zalo), `send_chat_action` (typing indicator), optional Assist / AI replies per chat.
 - **0.4.0**: selectable Markdown / HTML formatting for `send_message`.
 - **0.3.x**: rewritten to follow the Telegram bot workflow (platform choice, allowed chat ID sub-entries, Update event,
   diagnostics, target picker); a dedicated dialog for the webhook URL and secret; moved to `via_device_id`; fixed an

@@ -46,16 +46,15 @@ class ZaloBotNotifyEntity(NotifyEntity):
         self._entry = entry
         self._chat_id: str = subentry.data[CONF_CHAT_ID]
         self._attr_unique_id = f"{entry.entry_id}_{subentry.subentry_id}"
-        info = DeviceInfo(
+        # DeviceInfo giờ là dataclass: truyền via_device_id (id thiết bị cha) khi khởi tạo,
+        # không gán kiểu info["via_device_id"] = ... nữa
+        self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, subentry.subentry_id)},
             name=subentry.title,
             manufacturer="Zalo",
             model="Allowed chat ID",
+            via_device_id=parent_device_id,
         )
-        if parent_device_id:
-            # `via_device` (tuple identifier) đã bị thay bằng `via_device_id` (id thiết bị cha)
-            info["via_device_id"] = parent_device_id
-        self._attr_device_info = info
 
     async def async_send_message(self, message: str, title: str | None = None) -> None:
         text = f"{title}\n{message}" if title else message

@@ -3,7 +3,7 @@
 🇻🇳 Tiếng Việt · 🇬🇧 [English](README.en.md)
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz)
-![Phiên bản](https://img.shields.io/badge/version-0.4.0-blue.svg)
+![Phiên bản](https://img.shields.io/badge/version-0.6.0-blue.svg)
 ![Trạng thái](https://img.shields.io/badge/status-beta-yellow.svg)
 
 Custom integration kết nối **Home Assistant** với **[Zalo Bot Platform](https://bot.zaloplatforms.com)**: gửi thông báo,
@@ -11,14 +11,26 @@ nhận tin nhắn để làm trigger cho automation, với cách dùng được 
 
 > **English summary:** an unofficial Home Assistant custom integration for the Zalo Bot Platform
 > (bot.zaloplatforms.com, *not* Zalo OA). It sends messages and photos, receives messages through long polling or
-> webhooks, supports allowed chat IDs as sub-entries, a target picker, an update event entity, Markdown/HTML formatting
-> and diagnostics. The UI is available in Vietnamese and English; this README is in Vietnamese.
+> webhooks, supports allowed chat IDs as sub-entries, a target picker, an update event entity, Markdown/HTML formatting,
+> camera snapshots, voice messages, files, a typing indicator, optional Assist replies and diagnostics. The UI is available in Vietnamese and English; this README is in Vietnamese.
 
 > **Lưu ý:** dự án cộng đồng, **không phải sản phẩm chính thức** và không liên quan tới Zalo hay VNG. Tên "Zalo" là
 > nhãn hiệu của chủ sở hữu. Đây là bản beta, mới được thử trên một số cấu hình (xem [Hạn chế](#hạn-chế-đã-biết)).
 
+## Có gì mới
+
+**0.6.0**
+- **Gửi tin nhắn thoại**: service `zalo_bot.send_voice`. Nhận mp3, wav, ogg, m4a, flac, aac... và tự đổi sang AAC bằng ffmpeg. Gửi được cho chat riêng và nhóm.
+- **Gửi tệp**: service `zalo_bot.send_file` gửi PDF, Word, Excel, zip, ảnh, âm thanh, video... từ file trong máy (tối đa 50 MB) hoặc link HTTPS (tối đa 20 MB).
+
+**0.5.0**
+- **Gửi ảnh từ camera hoặc file**: `zalo_bot.send_photo` nhận thêm `camera_entity_id` và `file_path`. Ảnh được tải thẳng lên Zalo, không cần URL công khai.
+- **Hiện "đang nhập..."**: service `zalo_bot.send_chat_action`.
+- **Trò chuyện với Assist / AI** (tuỳ chọn, mặc định tắt, thử nghiệm): nhắn cho bot, Assist xử lý rồi trả lời lại trên Zalo. Bật ở từng chat bằng *Cấu hình lại*.
+
 ## Mục lục
 
+- [Có gì mới](#có-gì-mới)
 - [Tính năng](#tính-năng)
 - [Yêu cầu](#yêu-cầu)
 - [Cài đặt](#cài-đặt)
@@ -28,6 +40,7 @@ nhận tin nhắn để làm trigger cho automation, với cách dùng được 
 - [Thiết bị và entity](#thiết-bị-và-entity)
 - [Nhận tin nhắn](#nhận-tin-nhắn)
 - [Gửi tin nhắn](#gửi-tin-nhắn)
+- [Trò chuyện với Assist / AI](#trò-chuyện-với-assist--ai)
 - [Ví dụ automation](#ví-dụ-automation)
 - [Bảo mật](#bảo-mật)
 - [Chẩn đoán và xử lý sự cố](#chẩn-đoán-và-xử-lý-sự-cố)
@@ -46,7 +59,10 @@ nhận tin nhắn để làm trigger cho automation, với cách dùng được 
 - **Ô chọn mục tiêu** trong action: chọn chat từ danh sách đã cấu hình, không cần gõ Chat ID.
 - Entity **Update event** hiện tin nhắn vừa nhận (văn bản, ảnh, sticker, thoại, loại khác).
 - Sự kiện **`zalo_bot_message_received`** trên event bus (kèm dữ liệu gốc `raw`) để làm trigger.
-- Service **`zalo_bot.send_message`** (có chọn định dạng **Markdown / HTML**) và **`zalo_bot.send_photo`**.
+- Service **`zalo_bot.send_message`** (có chọn định dạng **Markdown / HTML**), **`zalo_bot.send_photo`** (URL, camera hoặc file),
+  **`zalo_bot.send_voice`** (tin nhắn thoại, tự đổi sang AAC), **`zalo_bot.send_file`** (PDF, Office, zip...) và
+  **`zalo_bot.send_chat_action`** ("đang nhập...").
+- **Trả lời bằng Assist / AI** cho từng chat (tuỳ chọn).
 - Webhooks tự sinh khoá bí mật, kiểm tra header `X-Bot-Api-Secret-Token`, và **tự rơi về Polling** nếu không bật được.
 - Tin dài hơn 2000 ký tự được **tự tách** thành nhiều tin.
 - **Tải xuống chẩn đoán** (token, khoá bí mật, chat ID được ẩn).
@@ -61,6 +77,7 @@ nhận tin nhắn để làm trigger cho automation, với cách dùng được 
 - Chỉ cho nền tảng **Webhooks**: Home Assistant truy cập được từ internet qua **HTTPS** (Nabu Casa, External URL,
   Tailscale Funnel, Cloudflare Tunnel...).
 - Không cần cài thêm thư viện Python nào.
+- **ffmpeg**: chỉ cần khi gửi tin thoại không phải file `.aac`. Có sẵn trên Home Assistant OS, Supervised và Docker chính thức.
 
 ## Cài đặt
 
@@ -198,15 +215,77 @@ dung không do bạn kiểm soát.
 
 ### `zalo_bot.send_photo`
 
+Chọn **một** trong ba nguồn ảnh. Với camera và file, ảnh được **tải thẳng lên Zalo**, không cần URL công khai.
+
 | Trường | Bắt buộc | Mô tả |
 |---|---|---|
-| `photo` | Có | URL ảnh **truy cập được từ internet**. |
-| `caption` | Không | Chú thích ảnh. |
+| `photo` | Một trong ba | URL ảnh **truy cập được từ internet**. |
+| `camera_entity_id` | Một trong ba | Entity camera, bot chụp một ảnh rồi gửi. |
+| `file_path` | Một trong ba | Đường dẫn file ảnh, phải nằm trong thư mục cho phép của `allowlist_external_dirs`. |
+| `caption` | Không | Chú thích ảnh, tối đa 2000 ký tự (dài hơn bị cắt). |
 | mục tiêu, `chat_id`, `config_entry_id` | Không | Giống `send_message`. |
+
+Ảnh từ camera và file tối đa 10 MB (giới hạn phía Home Assistant).
+
+### `zalo_bot.send_voice`
+
+Gửi tin nhắn thoại, vào chat riêng hoặc nhóm. Chọn **một** trong hai nguồn.
+
+| Trường | Bắt buộc | Mô tả |
+|---|---|---|
+| `file_path` | Một trong hai | File âm thanh trong thư mục cho phép của `allowlist_external_dirs`. |
+| `voice_url` | Một trong hai | Link **HTTPS công khai** trỏ thẳng tới file âm thanh. |
+| mục tiêu, `chat_id`, `config_entry_id` | Không | Giống `send_message`. |
+
+Zalo chỉ nhận **AAC** (`.aac`), tối đa **16 MB**, không kèm chú thích. File `.aac` được gửi nguyên. Các định dạng khác
+(mp3, wav, ogg, m4a, flac...) được **tự đổi sang AAC bằng ffmpeg** của Home Assistant rồi tải lên. Link không phải `.aac`
+được tải về để đổi.
+
+### `zalo_bot.send_file`
+
+Gửi tệp tới chat riêng hoặc nhóm. Chọn **một** trong hai nguồn.
+
+| Trường | Bắt buộc | Mô tả |
+|---|---|---|
+| `file_path` | Một trong hai | File trong thư mục cho phép của `allowlist_external_dirs`, tải lên tối đa **50 MB**. |
+| `file_url` | Một trong hai | Link **HTTPS công khai** trỏ thẳng tới tệp, Zalo tự tải, tối đa **20 MB**. |
+| `file_name` | Không | Tên hiển thị trong chat, tối đa 255 ký tự. Phần mở rộng phải đúng với tệp. Bỏ trống thì dùng tên gốc. |
+| `caption` | Không | Chú thích, tối đa 2000 ký tự. |
+| mục tiêu, `chat_id`, `config_entry_id` | Không | Giống `send_message`. |
+
+Các đuôi Zalo hỗ trợ: `pdf`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`, `odt`, `ods`, `odp`, `rtf`, `txt`, `csv`, `zip`,
+`rar`, `7z`, `gz`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `mp3`, `m4a`, `aac`, `wav`, `mp4`, `mov`. Sai đuôi thì báo lỗi ngay.
+Lỗi từ Zalo (431 link không hợp lệ, 432 định dạng không hỗ trợ, 433 quá dung lượng) hiện nguyên mô tả trong thông báo lỗi.
+
+### `zalo_bot.send_chat_action`
+
+Làm bot hiện trạng thái tạm thời trong chat. Hiện Zalo chỉ hỗ trợ `typing` ("đang nhập..."), còn `upload_photo` ghi là
+"sắp ra mắt".
+
+| Trường | Bắt buộc | Mô tả |
+|---|---|---|
+| `action` | Không | `typing` (mặc định). |
+| mục tiêu, `chat_id`, `config_entry_id` | Không | Giống `send_message`. |
+
+> **Hạn mức tin nhắn:** theo tài liệu Zalo, mỗi lần gọi `sendVoice` và `sendFile` được tính vào **hạn mức tin nhắn hàng
+> tháng** của bot. Xem mục *Giá gói* trên [bot.zaloplatforms.com](https://bot.zaloplatforms.com) để biết hạn mức của bạn.
 
 ### `notify.send_message`
 
 Mỗi chat được phép có entity `notify` riêng, nhận `message` và `title` (tiêu đề được ghép lên đầu tin). Gửi văn bản thường.
+
+## Trò chuyện với Assist / AI
+
+Mỗi chat được phép có tuỳ chọn **Trả lời bằng Assist / AI** (tính năng thử nghiệm, mặc định tắt). Khi bật, tin văn bản từ chat
+đó được gửi cho Assist hoặc conversation agent bạn chọn (ví dụ một agent AI), rồi câu trả lời được gửi lại về Zalo.
+Ví dụ nhắn "bật đèn phòng khách" thì bot trả lời kết quả.
+
+- Bật khi thêm chat (**Thêm chat ID được phép**) hoặc với chat đã có: menu ⋮ của chat → **Cấu hình lại**.
+- Ô **Conversation agent** để trống thì dùng agent mặc định của Home Assistant.
+- Mạch hội thoại được giữ riêng cho từng chat. Trong lúc Assist xử lý, bot hiện "đang nhập...".
+- Cần nền tảng **Polling** hoặc **Webhooks** để nhận tin. Broadcast chỉ gửi nên không dùng được.
+- Tin vẫn bắn sự kiện `zalo_bot_message_received`, nên có thể dùng song song với automation. Mỗi câu trả lời là một tin gửi
+  đi, tính vào hạn mức tin nhắn của bot.
 
 ## Ví dụ automation
 
@@ -256,15 +335,44 @@ actions:
       message: "Đã bật đèn phòng khách ✅"
 ```
 
-**Gửi ảnh** (ảnh phải có URL công khai)
+**Chụp ảnh camera và gửi khi có chuyển động**
 ```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.cua_truoc_chuyen_dong
+    to: "on"
 actions:
+  - action: zalo_bot.send_chat_action
+    target:
+      entity_id: notify.ten_chat_cua_ban
   - action: zalo_bot.send_photo
     target:
       entity_id: notify.ten_chat_cua_ban
     data:
-      photo: "https://example.com/camera.jpg"
-      caption: "Ảnh từ camera cửa"
+      camera_entity_id: camera.cua_truoc
+      caption: "Có chuyển động ở cửa trước"
+```
+
+**Gửi tin nhắn thoại cảnh báo** (mp3, wav... tự đổi sang AAC)
+```yaml
+actions:
+  - action: zalo_bot.send_voice
+    target:
+      entity_id: notify.ten_chat_cua_ban
+    data:
+      file_path: /config/www/canh_bao.mp3
+```
+
+**Gửi tệp báo cáo**
+```yaml
+actions:
+  - action: zalo_bot.send_file
+    target:
+      entity_id: notify.ten_chat_cua_ban
+    data:
+      file_path: /config/www/bao-cao.pdf
+      file_name: "Báo cáo tháng 8.pdf"
+      caption: "Báo cáo tháng 8"
 ```
 
 **Dùng entity Update event làm trigger** (đổi tên entity cho đúng với bot của bạn)
@@ -310,6 +418,9 @@ Xem log ở **Settings → System → Logs**, lọc theo `zalo_bot`. Có thể *
 | Webhooks không bật, log báo `setWebhook thất bại` hoặc `Zalo không gọi được webhook` | URL không phải HTTPS công khai, hoặc proxy chặn. Kiểm tra URL, thử mở từ ngoài mạng, xem `use_x_forwarded_for`. Integration đang chạy Polling thay thế. |
 | Log: `Webhook Zalo bị từ chối: sai secret token` | Có request tới webhook không mang đúng khoá (có thể là quét ngẫu nhiên từ internet). Nếu bạn vừa đổi khoá, hãy *Cấu hình lại* để đăng ký lại với Zalo. |
 | Lỗi `Không tìm thấy bot với config_entry_id ...` trong automation | Automation giữ ID của bot cũ sau khi bạn xoá và thêm lại integration. Mở action, chọn lại ô **Bot** hoặc để trống. |
+| Gửi thoại báo `ffmpeg was not found` | Cài ffmpeg hoặc dùng file `.aac` có sẵn. Home Assistant OS, Supervised và Docker chính thức đã có ffmpeg. |
+| Gửi thoại hoặc tệp báo mã 428, 431, 432, 433 | File không hợp lệ: sai định dạng, link không phải HTTPS công khai trỏ thẳng tới tệp, hoặc quá dung lượng. Mô tả chi tiết nằm trong thông báo lỗi. |
+| Gửi ảnh từ file báo `is not allowed` | Thêm thư mục chứa file vào `allowlist_external_dirs` trong `configuration.yaml`. |
 | Ô Chat ID hiện `Translation error` | Cập nhật lên bản 0.3.4 trở lên rồi tải lại trang (Ctrl+F5). |
 | Không thấy ô mục tiêu hoặc ô định dạng sau khi cập nhật | Khởi động lại Home Assistant và tải lại trang để trình duyệt nạp lại danh sách service. |
 | `Setup failed for custom integration 'zalo_bot'` | Gửi kèm log đầy đủ khi tạo issue. Lỗi thường gặp khi Home Assistant đổi API nội bộ. |
@@ -317,10 +428,11 @@ Xem log ở **Settings → System → Logs**, lọc theo `zalo_bot`. Có thể *
 ## Hạn chế đã biết
 
 - **Bản beta**, chưa có kiểm thử tự động, mới chạy thật trên một số cấu hình.
-- `send_photo` chỉ nhận **URL công khai**, chưa gửi file từ máy.
+- Ảnh từ camera hoặc file tối đa 10 MB (giới hạn phía Home Assistant). Tin thoại chỉ nhận AAC tối đa 16 MB, tệp tối đa 50 MB.
+- Tính năng Assist / AI còn **thử nghiệm**, chưa được kiểm thử rộng.
 - Ảnh, sticker, tin thoại gửi tới chỉ sinh **sự kiện** (loại `message_image_received`...), chưa tải file về.
-- `parse_mode` chỉ có ở `send_message`. `send_photo` và entity `notify` gửi văn bản thường.
-- Chưa hỗ trợ nút bấm, sticker gửi đi, hiệu ứng "đang gõ".
+- `parse_mode` chỉ có ở `send_message`. `send_photo`, `send_file` và entity `notify` gửi văn bản thường.
+- Chưa hỗ trợ nút bấm và sticker gửi đi. Hạn mức tin nhắn hàng tháng do Zalo quy định, integration không đếm hộ.
 - Khi có nhiều bot, service dùng bot đầu tiên nếu không chỉ định `config_entry_id`.
 - Integration chỉ dựa vào các API được [tài liệu của Zalo](https://bot.zaloplatforms.com/docs) mô tả. Zalo thay đổi API
   thì có thể phải cập nhật.
@@ -343,12 +455,16 @@ Nếu trước đó bạn để trống, hãy tự thêm chat sau khi nâng cấ
 | Thiết bị và entity notify cho từng chat | Giống |
 | Entity Update event | Giống |
 | `telegram_bot.send_message` | `zalo_bot.send_message` |
-| `telegram_bot.send_photo` | `zalo_bot.send_photo` (chỉ nhận URL ảnh) |
+| `telegram_bot.send_photo` | `zalo_bot.send_photo` (URL, camera hoặc file) |
+| `telegram_bot.send_voice`, `send_document` | `zalo_bot.send_voice`, `zalo_bot.send_file` |
+| `telegram_bot.send_chat_action` | `zalo_bot.send_chat_action` (chỉ `typing`) |
 | Sự kiện `telegram_text`, `telegram_command`... | `zalo_bot_message_received` (một sự kiện, phân biệt bằng `event_name` và `text`) |
 | Nút bấm, lệnh gọi lại, chỉnh sửa tin | Chưa có |
 
 ## Lịch sử phiên bản
 
+- **0.6.0**: gửi tin nhắn thoại (`send_voice`, tự đổi sang AAC bằng ffmpeg) và gửi tệp (`send_file`); sửa cảnh báo `DeviceInfo['via_device_id']`.
+- **0.5.0**: gửi ảnh từ camera hoặc file bằng `send_photo` (tải thẳng lên Zalo), `send_chat_action` ("đang nhập..."), tuỳ chọn trả lời bằng Assist / AI cho từng chat.
 - **0.4.0**: chọn định dạng tin nhắn Markdown / HTML cho `send_message`.
 - **0.3.x**: viết lại theo kiểu Telegram bot (chọn nền tảng, chat ID được phép dạng mục con, Update event, chẩn đoán,
   ô chọn mục tiêu); hộp thoại riêng cho URL và khoá bí mật webhook; chuyển sang `via_device_id`; sửa lỗi import và lỗi dịch.

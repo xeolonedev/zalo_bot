@@ -200,6 +200,58 @@
           "description": "Chọn bot cần dùng. Bỏ trống để dùng bot đầu tiên."
         }
       }
+    },
+    "send_voice": {
+      "name": "Gửi tin nhắn thoại",
+      "description": "Gửi tin nhắn thoại. Nhận các định dạng âm thanh phổ biến (mp3, wav, ogg, m4a, flac, aac); file không phải .aac sẽ được đổi sang AAC bằng ffmpeg.",
+      "fields": {
+        "voice_url": {
+          "name": "URL âm thanh",
+          "description": "URL file âm thanh, định dạng phổ biến nào cũng được."
+        },
+        "file_path": {
+          "name": "Đường dẫn file",
+          "description": "Đường dẫn file âm thanh nằm trong thư mục được phép (xem allowlist_external_dirs). Định dạng phổ biến nào cũng được."
+        },
+        "chat_id": {
+          "name": "Chat ID (nhập tay)",
+          "description": "Chỉ cần khi chat không có trong danh sách, ví dụ lấy từ trigger.event.data.chat_id. Được cộng thêm vào các chat đã chọn ở mục tiêu phía trên."
+        },
+        "config_entry_id": {
+          "name": "Bot",
+          "description": "Chọn bot cần dùng. Bỏ trống để dùng bot đầu tiên."
+        }
+      }
+    },
+    "send_file": {
+      "name": "Gửi tệp",
+      "description": "Gửi tệp (PDF, Office, zip, ảnh, âm thanh, video...). Chọn một nguồn: file trong máy hoặc link HTTPS công khai. Tối đa 50 MB với file trong máy và 20 MB với link. Mỗi lần gọi được tính vào hạn mức tin nhắn hàng tháng của bot.",
+      "fields": {
+        "file_path": {
+          "name": "Đường dẫn file",
+          "description": "Đường dẫn tới file nằm trong thư mục được phép (xem allowlist_external_dirs). Được tải lên Zalo, tối đa 50 MB."
+        },
+        "file_url": {
+          "name": "URL tệp",
+          "description": "Link HTTPS công khai trỏ thẳng tới tệp. Zalo tự tải về, tối đa 20 MB."
+        },
+        "file_name": {
+          "name": "Tên tệp",
+          "description": "Tên hiển thị trong chat (tối đa 255 ký tự). Phần mở rộng phải đúng với tệp và là loại được hỗ trợ. Bỏ trống thì dùng tên gốc của tệp."
+        },
+        "caption": {
+          "name": "Chú thích",
+          "description": "Nội dung đi kèm tệp (tối đa 2000 ký tự)."
+        },
+        "chat_id": {
+          "name": "Chat ID (nhập tay)",
+          "description": "Chỉ cần khi chat không có trong danh sách, ví dụ lấy từ trigger.event.data.chat_id. Được cộng thêm vào các chat đã chọn ở mục tiêu phía trên."
+        },
+        "config_entry_id": {
+          "name": "Bot",
+          "description": "Chọn bot cần dùng. Bỏ trống để dùng bot đầu tiên."
+        }
+      }
     }
   }
 }

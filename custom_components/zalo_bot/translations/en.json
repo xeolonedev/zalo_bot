@@ -200,6 +200,58 @@
           "description": "Which bot to use. Leave empty for the first bot."
         }
       }
+    },
+    "send_voice": {
+      "name": "Send voice",
+      "description": "Sends a voice message. Accepts any common audio format (mp3, wav, ogg, m4a, flac, aac); anything other than .aac is converted to AAC with ffmpeg.",
+      "fields": {
+        "voice_url": {
+          "name": "Voice URL",
+          "description": "URL of an audio file in any common format."
+        },
+        "file_path": {
+          "name": "File path",
+          "description": "Path to an audio file in an allowed folder (see allowlist_external_dirs). Any common format."
+        },
+        "chat_id": {
+          "name": "Chat ID",
+          "description": "Only needed for a chat that is not in the list, for example one taken from trigger.event.data.chat_id. Added to the chats selected in the target above."
+        },
+        "config_entry_id": {
+          "name": "Bot",
+          "description": "Which bot to use. Leave empty for the first bot."
+        }
+      }
+    },
+    "send_file": {
+      "name": "Send file",
+      "description": "Sends a file (PDF, Office, zip, image, audio, video and more). Choose one source: a local file or a public HTTPS link. Up to 50 MB for a local file and 20 MB for a link. Each call counts toward the bot's monthly message quota.",
+      "fields": {
+        "file_path": {
+          "name": "File path",
+          "description": "Path to a file in an allowed folder (see allowlist_external_dirs). Uploaded to Zalo, up to 50 MB."
+        },
+        "file_url": {
+          "name": "File URL",
+          "description": "Public HTTPS link straight to the file. Zalo downloads it, up to 20 MB."
+        },
+        "file_name": {
+          "name": "File name",
+          "description": "Name shown in the chat (max 255 characters). Its extension must match the file and be a supported type. Leave empty to use the file's own name."
+        },
+        "caption": {
+          "name": "Caption",
+          "description": "Text sent with the file (max 2000 characters)."
+        },
+        "chat_id": {
+          "name": "Chat ID",
+          "description": "Only needed for a chat that is not in the list, for example one taken from trigger.event.data.chat_id. Added to the chats selected in the target above."
+        },
+        "config_entry_id": {
+          "name": "Bot",
+          "description": "Which bot to use. Leave empty for the first bot."
+        }
+      }
     }
   }
 }
