@@ -34,6 +34,7 @@ from .api import ZaloBotAuthError, ZaloBotClient, ZaloBotConnectionError, ZaloBo
 from .const import (
     CONF_AGENT_ID,
     CONF_ASSIST,
+    CONF_ASSIST_USER_ID,
     CONF_BOT_TOKEN,
     CONF_CHAT_ID,
     CONF_NAME,
@@ -286,7 +287,19 @@ class ZaloBotConfigFlow(ConfigFlow, domain=DOMAIN):
         return {SUBENTRY_TYPE_ALLOWED_CHAT: AllowedChatSubentryFlowHandler}
 
 
-def _chat_schema(defaults: Mapping[str, Any], with_chat_id: bool) -> vol.Schema:
+async def _async_user_options(hass: HomeAssistant) -> list[dict[str, str]]:
+    """Danh sách tài khoản Home Assistant (đang hoạt động, không phải tài khoản hệ thống)."""
+    users = await hass.auth.async_get_users()
+    return [
+        {"value": user.id, "label": f"{user.name or user.id}{' (admin)' if user.is_admin else ''}"}
+        for user in users
+        if user.is_active and not user.system_generated
+    ]
+
+
+def _chat_schema(
+    defaults: Mapping[str, Any], with_chat_id: bool, user_options: list[dict[str, str]]
+) -> vol.Schema:
     """Form của một chat được phép (có bật/tắt Assist)."""
     fields: dict[Any, Any] = {}
     if with_chat_id:
@@ -299,6 +312,16 @@ def _chat_schema(defaults: Mapping[str, Any], with_chat_id: bool) -> vol.Schema:
         else vol.Optional(CONF_AGENT_ID)
     )
     fields[agent_key] = selector({"conversation_agent": {}})
+    user_key = (
+        vol.Optional(
+            CONF_ASSIST_USER_ID, description={"suggested_value": defaults[CONF_ASSIST_USER_ID]}
+        )
+        if defaults.get(CONF_ASSIST_USER_ID)
+        else vol.Optional(CONF_ASSIST_USER_ID)
+    )
+    fields[user_key] = SelectSelector(
+        SelectSelectorConfig(options=user_options, mode=SelectSelectorMode.DROPDOWN)
+    )
     return vol.Schema(fields)
 
 
@@ -328,13 +351,16 @@ class AllowedChatSubentryFlowHandler(ConfigSubentryFlow):
                         CONF_CHAT_ID: chat_id,
                         CONF_ASSIST: user_input.get(CONF_ASSIST, False),
                         CONF_AGENT_ID: user_input.get(CONF_AGENT_ID) or "",
+                        CONF_ASSIST_USER_ID: user_input.get(CONF_ASSIST_USER_ID) or "",
                     },
                     unique_id=chat_id,
                 )
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_chat_schema({}, with_chat_id=True),
+            data_schema=_chat_schema(
+                {}, with_chat_id=True, user_options=await _async_user_options(self.hass)
+            ),
             errors=errors,
         )
 
@@ -354,6 +380,7 @@ class AllowedChatSubentryFlowHandler(ConfigSubentryFlow):
                     **subentry.data,
                     CONF_ASSIST: user_input.get(CONF_ASSIST, False),
                     CONF_AGENT_ID: user_input.get(CONF_AGENT_ID) or "",
+                    CONF_ASSIST_USER_ID: user_input.get(CONF_ASSIST_USER_ID) or "",
                 },
             )
 
@@ -361,8 +388,11 @@ class AllowedChatSubentryFlowHandler(ConfigSubentryFlow):
             CONF_NAME: subentry.title if subentry.title != subentry.data[CONF_CHAT_ID] else "",
             CONF_ASSIST: subentry.data.get(CONF_ASSIST, False),
             CONF_AGENT_ID: subentry.data.get(CONF_AGENT_ID, ""),
+            CONF_ASSIST_USER_ID: subentry.data.get(CONF_ASSIST_USER_ID, ""),
         }
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_chat_schema(defaults, with_chat_id=False),
+            data_schema=_chat_schema(
+                defaults, with_chat_id=False, user_options=await _async_user_options(self.hass)
+            ),
         )

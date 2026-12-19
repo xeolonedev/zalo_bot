@@ -70,7 +70,8 @@
             "chat_id": "Chat ID",
             "name": "Tên (tuỳ chọn)",
             "assist": "Trả lời bằng Assist / AI",
-            "agent_id": "Conversation agent (để trống = mặc định)"
+            "agent_id": "Conversation agent (để trống = mặc định)",
+            "assist_user_id": "Chạy Assist dưới tài khoản Home Assistant (để trống = không gắn người dùng; cần cho công cụ AI chỉ dành cho admin)"
           }
         },
         "reconfigure": {
@@ -79,7 +80,8 @@
           "data": {
             "name": "Tên (tuỳ chọn)",
             "assist": "Trả lời bằng Assist / AI",
-            "agent_id": "Conversation agent (để trống = mặc định)"
+            "agent_id": "Conversation agent (để trống = mặc định)",
+            "assist_user_id": "Chạy Assist dưới tài khoản Home Assistant (để trống = không gắn người dùng; cần cho công cụ AI chỉ dành cho admin)"
           }
         }
       },

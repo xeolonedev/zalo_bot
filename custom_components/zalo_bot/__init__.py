@@ -38,6 +38,7 @@ from .api import (
     ZaloBotClient,
     ZaloBotConnectionError,
     ZaloBotError,
+    _split_text,
 )
 from .const import (
     ATTR_ACTION,
@@ -61,6 +62,7 @@ from .const import (
     CHAT_ACTIONS,
     CONF_AGENT_ID,
     CONF_ASSIST,
+    CONF_ASSIST_USER_ID,
     CONF_BOT_TOKEN,
     CONF_CHAT_ID,
     CONF_PLATFORM,
@@ -81,6 +83,7 @@ from .const import (
     SUBENTRY_TYPE_ALLOWED_CHAT,
     WEBHOOK_SECRET_HEADER,
 )
+from .formatting import html_to_plain, markdown_to_zalo_html
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -513,7 +516,12 @@ def _handle_update(
                 entry.async_create_background_task(
                     hass,
                     _async_assist_reply(
-                        hass, entry, chat_id, text, subentry.data.get(CONF_AGENT_ID) or None
+                        hass,
+                        entry,
+                        chat_id,
+                        text,
+                        subentry.data.get(CONF_AGENT_ID) or None,
+                        subentry.data.get(CONF_ASSIST_USER_ID) or None,
                     ),
                     name=f"{DOMAIN}_assist_{chat_id}",
                 )
@@ -526,8 +534,13 @@ async def _async_assist_reply(
     chat_id: str,
     text: str,
     agent_id: str | None,
+    user_id: str | None = None,
 ) -> None:
-    """Hỏi Assist / AI rồi gửi câu trả lời về đúng chat."""
+    """Hỏi Assist / AI rồi gửi câu trả lời về đúng chat.
+
+    `user_id`: tài khoản HA mà Assist chạy dưới danh nghĩa. Cần khi agent bật công cụ chỉ dành cho
+    quản trị viên (ví dụ "Home Assistant" của Gemini), nếu không Home Assistant báo `Unauthorized`.
+    """
     from homeassistant.components import conversation  # noqa: PLC0415
 
     # Hiện "đang nhập..." trong lúc Assist xử lý (lỗi ở đây không quan trọng)
@@ -536,12 +549,16 @@ async def _async_assist_reply(
     except ZaloBotError as err:
         _LOGGER.debug("sendChatAction lỗi: %s", err)
 
+    if user_id and await hass.auth.async_get_user(user_id) is None:
+        _LOGGER.warning("Tài khoản %s đã chọn cho Assist không còn tồn tại, chạy không gắn người dùng", user_id)
+        user_id = None
+
     try:
         result = await conversation.async_converse(
             hass,
             text=text,
             conversation_id=f"{DOMAIN}_{chat_id}",  # giữ mạch hội thoại theo từng chat
-            context=Context(),
+            context=Context(user_id=user_id),
             language=hass.config.language,
             agent_id=agent_id,
         )
@@ -552,10 +569,21 @@ async def _async_assist_reply(
 
     if not speech:
         return
-    try:
-        await entry.runtime_data.client.send_message(chat_id, speech)
-    except ZaloBotError as err:
-        _LOGGER.warning("Gửi câu trả lời của Assist tới %s thất bại: %s", chat_id, err)
+    # AI hay trả lời bằng Markdown (**đậm**, "* mục", `code`...) mà Zalo không hiểu hết: đổi sang HTML Zalo hỗ trợ
+    client = entry.runtime_data.client
+    for part in _split_text(speech, 1500):
+        formatted = markdown_to_zalo_html(part)
+        if not formatted:
+            continue
+        try:
+            await client.send_message(chat_id, formatted, parse_mode="html")
+        except ZaloBotError as err:
+            _LOGGER.debug("Gửi bản có định dạng thất bại (%s), gửi lại dạng văn bản thường", err)
+            try:
+                await client.send_message(chat_id, html_to_plain(formatted))
+            except ZaloBotError as err2:
+                _LOGGER.warning("Gửi câu trả lời của Assist tới %s thất bại: %s", chat_id, err2)
+                return
 
 
 # ---------------------------------------------------------------- services

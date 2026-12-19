@@ -14,6 +14,7 @@ SUBENTRY_TYPE_ALLOWED_CHAT = "allowed_chat"
 CONF_CHAT_ID = "chat_id"
 CONF_NAME = "name"
 CONF_ASSIST = "assist"  # trả lời tin nhắn bằng Assist / AI
+CONF_ASSIST_USER_ID = "assist_user_id"  # chạy Assist dưới tài khoản HA này (bỏ trống = không gắn người dùng)
 CONF_AGENT_ID = "agent_id"  # conversation agent (bỏ trống = agent mặc định)
 
 # --- platform (cách bot làm việc), giống Telegram bot

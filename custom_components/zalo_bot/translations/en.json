@@ -70,7 +70,8 @@
             "chat_id": "Chat ID",
             "name": "Name (optional)",
             "assist": "Reply with Assist / AI",
-            "agent_id": "Conversation agent (empty = default)"
+            "agent_id": "Conversation agent (empty = default)",
+            "assist_user_id": "Run Assist as Home Assistant user (empty = no user; needed for admin-only AI tools)"
           }
         },
         "reconfigure": {
@@ -79,7 +80,8 @@
           "data": {
             "name": "Name (optional)",
             "assist": "Reply with Assist / AI",
-            "agent_id": "Conversation agent (empty = default)"
+            "agent_id": "Conversation agent (empty = default)",
+            "assist_user_id": "Run Assist as Home Assistant user (empty = no user; needed for admin-only AI tools)"
           }
         }
       },
